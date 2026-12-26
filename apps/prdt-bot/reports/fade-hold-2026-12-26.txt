@@ -1,0 +1,109 @@
+# Fade hold test: 30m vs 35m vs 37m (and 40m) · 2026-12-26 · research only, nothing changed in alerts/watchers/defaults
+#
+# Setup: CORE dumps ≥1.5% and BTC/ETH ≥0.15% over 30 min → bet UP (DEFAULT_FADE_PARAMS). Feed: FEED_SOURCE=okx.
+#   A) $ FEED_SOURCE=okx npx tsx src/cli.ts fade --days 540 --hold-sweep 30,35,40 --sweep 1.5
+#      (5m bars, 2025-07-04 → 2026-12-26; reproduced below as "540d, 5m settle, own schedule", numbers identical)
+#   B) $ FEED_SOURCE=okx npx tsx scripts/fade-hold-min.ts --days 540 --holds 30,35,40 --settle 5m
+#      (adds halves/thirds/avg per hold, and a paired schedule)
+#   C) $ FEED_SOURCE=okx npx tsx scripts/fade-hold-min.ts --days 180 --holds 30,35,37
+#      Signals and entries exactly as on 5m (entry = close of the 5m bar that completes the setup); settle on the
+#      1m close `hold` minutes after entry. 180 days, not 540: 540d of 1m is ~7,800 OKX pages per symbol. Window
+#      2026-06-29 → 2026-12-26. Cross-check: at 30m and 35m the 1m settle agrees with the 5m backtest on every
+#      trade (373/373, 368/368 BTC; 396/396, 391/391 ETH).
+#
+# Schedules: "own" = one position at a time with cooldown ceil(hold/5) bars, like `fade` (so n shrinks as hold grows);
+#   "paired" = one event list (cooldown 8 bars) scored at every hold, so the holds are compared on the SAME trades.
+#   At 37m both schedules are the same (ceil(37/5) = 8).
+# Win = settle strictly beyond entry in the bet direction (flat = loss). floor = Wilson 95% lower bound.
+# PASS = floor above breakeven · unpr = headline above, floor below · FAIL = headline below.
+# Breakevens: 52.6% (1.9x) · 54.1% (PRDT now, 1.85x) · 56.7% (Speed Markets 30m after fees).
+#   Speed Markets at 35/37m, from SpeedMarketsAMM 0x02D0…4FA3 on Arbitrum (arb1.arbitrum.io, eth_call today):
+#   the LP fee table is timeThresholdsForFees = [1,3,10,15,30] min → lpFees = [9.11%, 11.63%, 11.63%, 11.63%,
+#   11.63%], default lpFee 11.63% above the last threshold; safeBoxImpact 2%. So delta 2100s and 2220s pay the
+#   same 11.63% + 2% as 1800s (skew can only add to it) → same 56.7% breakeven. getLpFeeWithSkew itself reverted on
+#   every argument layout I tried (its ABI isn't in the published @thales-dao/contracts 0.1.3), so the answer comes
+#   from the fee table the function reads, not from calling it.
+#
+# Live alerts: the bot's own journal (fade-journal artifact) could NOT be downloaded. GitHub lists it, but the
+#   download redirects to a blob-storage host this session's network refuses. Scored instead:
+#   reports/fade-journal-rebuilt.jsonl (286 alerts rebuilt from job logs, 2026-11-10 → 2026-12-23), from the
+#   alert price, settle = last 1m close at alert + hold (fadewatch --report's method). These alerts fall inside
+#   window C's last third, so they are not an independent sample.
+
+═══════ SUMMARY TABLE ═══════
+
+540d, 5m settle — own schedule (as `fade`)
+hold asset    n    win  floor  avg%    halves        thirds              vs 52.6 / 54.1 / 56.7
+ 30m BTC  1221  57.0  54.2   0.019  56.7/57.2   55.2/56.5/59.5   PASS / PASS / unpr
+ 30m ETH  1299  57.3  54.6   0.011  57.8/56.8   57.1/56.3/58.6   PASS / PASS / unpr
+ 35m BTC  1190  56.8  54.0   0.019  58.6/55.3   58.8/55.3/56.5   PASS / unpr / unpr
+ 35m ETH  1264  55.1  52.3   0.012  55.4/54.8   56.3/54.3/54.7   unpr / unpr / FAIL
+ 40m BTC  1157  54.2  51.3   0.028  55.0/53.5   54.1/54.2/54.3   unpr / unpr / FAIL
+ 40m ETH  1233  55.6  52.8   0.022  54.8/56.2   55.1/56.0/55.5   PASS / unpr / FAIL
+
+540d, 5m settle — paired (same trades every hold)
+hold asset    n    win  floor  avg%    halves        thirds              vs 52.6 / 54.1 / 56.7
+ 30m BTC  1157  56.1  53.2   0.010  56.0/56.2   54.9/54.4/59.3   PASS / unpr / FAIL
+ 30m ETH  1233  56.2  53.4   0.002  56.2/56.2   55.4/56.0/57.3   PASS / unpr / FAIL
+ 35m BTC  1157  56.4  53.5   0.014  58.5/54.6   58.6/54.7/56.0   PASS / unpr / FAIL
+ 35m ETH  1233  55.2  52.4   0.008  55.9/54.6   56.6/54.9/53.9   unpr / unpr / FAIL
+ 40m BTC  1157  54.2  51.3   0.028  55.0/53.5   54.1/54.2/54.3   unpr / unpr / FAIL
+ 40m ETH  1233  55.6  52.8   0.022  54.8/56.2   55.1/56.0/55.5   PASS / unpr / FAIL
+
+180d, 1m settle — own schedule (as `fade`)
+hold asset    n    win  floor  avg%    halves        thirds              vs 52.6 / 54.1 / 56.7
+ 30m BTC   373  59.5  54.5   0.028  61.5/58.6   61.8/57.0/60.2   PASS / PASS / unpr
+ 30m ETH   396  58.6  53.7   0.014  62.2/56.7   64.0/56.3/57.9   PASS / unpr / unpr
+ 35m BTC   368  56.5  51.4   0.017  64.5/52.6   62.7/61.1/51.6   unpr / unpr / FAIL
+ 35m ETH   391  54.7  49.8   0.011  64.2/49.8   60.8/58.4/50.0   unpr / unpr / FAIL
+ 37m BTC   359  55.4  50.3   0.023  66.9/49.8   65.6/61.3/48.4   unpr / unpr / FAIL
+ 37m ETH   382  53.9  48.9   0.001  61.4/50.0   59.7/55.7/50.5   unpr / FAIL / FAIL
+
+180d, 1m settle — paired (same trades every hold)
+hold asset    n    win  floor  avg%    halves        thirds              vs 52.6 / 54.1 / 56.7
+ 30m BTC   359  59.3  54.2   0.016  60.2/58.9   59.4/58.6/59.8   PASS / PASS / unpr
+ 30m ETH   382  57.3  52.3   0.002  61.4/55.2   62.5/55.7/56.4   unpr / unpr / unpr
+ 35m BTC   359  56.0  50.8   0.011  63.6/52.3   60.9/60.4/51.6   unpr / unpr / FAIL
+ 35m ETH   382  53.9  48.9  -0.000  64.4/48.4   61.1/57.4/48.9   unpr / FAIL / FAIL
+ 37m BTC   359  55.4  50.3   0.023  66.9/49.8   65.6/61.3/48.4   unpr / unpr / FAIL
+ 37m ETH   382  53.9  48.9   0.001  61.4/50.0   59.7/55.7/50.5   unpr / FAIL / FAIL
+
+rebuilt live alerts (2026-11-10 → 2026-12-23), scored from the alert price, 1m settle
+ 30m BTC   143  58.7  50.5   0.001   unpr / unpr / unpr
+ 30m ETH   143  57.3  49.1  -0.009   unpr / unpr / unpr
+ 35m BTC   143  50.3  42.3  -0.064   FAIL / FAIL / FAIL
+ 35m ETH   143  49.0  40.9  -0.063   FAIL / FAIL / FAIL
+ 37m BTC   143  46.9  38.9  -0.029   FAIL / FAIL / FAIL
+ 37m ETH   143  51.0  42.9  -0.041   FAIL / FAIL / FAIL
+30m pooled: 166/286 = 58.0%
+35m pooled: 142/286 = 49.7%
+37m pooled: 140/286 = 49.0%
+
+Paired differences vs 30m (same trades; sign test on trades that flip)
+  540d 5m   BTC 35m: +3 net (69 loss→win, 66 win→loss) +0.3pp z=+0.26 · 40m: −22 net −1.9pp z=−1.65
+            ETH 35m: −13 net −1.1pp z=−1.13 · 40m: −8 net −0.6pp z=−0.59
+  180d 1m   BTC 35m: −12 net −3.3pp z=−1.85 · 37m: −14 net −3.9pp z=−2.02
+            ETH 35m: −13 net −3.4pp z=−1.86 · 37m: −13 net −3.4pp z=−1.86
+  live      pooled BTC+ETH, 286 alerts: 30m 58.0% → 35m 49.7% → 37m 49.0% (BTC and ETH alerts fire together, so
+            this is closer to ~143 independent calls than 286)
+
+═══════ VERDICT ═══════
+No. Neither 35 nor 37 beats 30. Keep the 30-minute hold.
+
+- 540 days (5m): 35m is a tie with 30m on BTC (56.8% vs 57.0%; paired +0.3pp) and slightly worse on ETH
+  (55.1% vs 57.3%; paired −1.1pp). Both gaps are smaller than the spread across halves/thirds at 30m itself
+  (BTC thirds 55.2–59.5%, ETH 56.3–58.6%), so on the long sample 35m is noise-level equal, not better. 40m is
+  worse on BTC. Only 30m clears PRDT's 1.85x breakeven (54.1%) on the floor for both assets. 35m ETH doesn't
+  (floor 52.3%).
+- 180 days (1m, the only test that can score 37m): 30m is best for both assets. 35m and 37m lose 3–4pp on the
+  same trades (z ≈ −1.9 to −2.0, borderline significant, and the same sign in all four cases). The halves show
+  why: in the first half of the window 35/37 look better (BTC 64.5/66.9% vs 61.5%), but in the newest half
+  they fall to ~50% (BTC 52.6/49.8%, ETH 49.8/50.0%) while 30m holds at 57–59%. The extra minutes give the
+  bounce back. The 30m spread across thirds (BTC 57.0–61.8%, ETH 56.3–64.0%) is about as wide as the 30-vs-37
+  gap, but the gap points the same way in every recent slice, so it is not just noise working against 37.
+- Live (rebuilt) alerts: 30m 58.0% pooled; 35m and 37m about 49%, below every breakeven. Same direction, larger.
+- Speed Markets: the fee doesn't change at 35/37m (same 56.7% breakeven), so a longer hold buys nothing there.
+  No hold, 30m included, clears 56.7% on the floor; 30m clears it only on the headline.
+
+Bottom line: 35m is at best equal to 30m over 540 days and clearly worse over the last ~3 months and on the live
+alerts. 37m is worse wherever it can be measured. Moving off 30m would trade a tested edge for a coin flip.
