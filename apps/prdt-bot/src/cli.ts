@@ -37,6 +37,7 @@ import {
 } from "./analysis/entryAutopsy.js";
 import { analyzeLeadLag, formatLeadLag, wilsonLower, DEFAULT_LEADLAG_PARAMS, type LeadLagParams } from "./analysis/leadLag.js";
 import { analyzeFade, formatFade, DEFAULT_FADE_PARAMS, type FadeParams, type FadeSide } from "./analysis/fade.js";
+import { CLUSTER_NEAR, clusterGroup } from "./analysis/clusters.js";
 import { FadeWatcher, FadeJournal, NEAR_LOW_FILTER, SKIPPED_NOT_NEAR_LOW, TOP_OF_RANGE, confirmJoined, fadeWatchConfigFromEnv, inNyOpenWindow, isNearLowCall, isTopOfRange, scoreFadeCalls, type FadeCall } from "./watch/fadeWatch.js";
 import { AaveHealthMonitor, aaveConfigFrom } from "./watch/aaveHealthRun.js";
 import { FadeOutcomeLog, TelegramInbox, callKey, formatRecord, latestOutcomes, withAutoMissed, yourRecord } from "./watch/fadeReplies.js";
@@ -973,6 +974,25 @@ async function cmdFadeWatch(flags: Map<string, string>): Promise<void> {
       else if (no.n > 0 && yes.n > 0 && no.w / no.n < breakeven && yes.w / yes.n > breakeven)
         console.log(`  Holding up: calls ${sym} didn't join are below breakeven — candidate to add a "skip" note to alerts.`);
       else console.log(`  Not holding up live: the split doesn't separate winners from losers the way the backtest did.`);
+    }
+    {
+      // Silent cluster tag: recorded on each alert, never shown in it.
+      const settled = calls.filter((c) => score.byCall[callKey(c)] !== undefined);
+      const group = (k: "at" | "above" | "clear" | null) => {
+        const g = settled.filter((c) => clusterGroup(c.cluster) === k);
+        return { n: g.length, w: g.filter((c) => score.byCall[callKey(c)]).length };
+      };
+      const at = group("at"), above = group("above"), clear = group("clear"), none = group(null);
+      const line = (label: string, g: { n: number; w: number }) =>
+        `  ${label.padEnd(34)} n=${String(g.n).padStart(4)}  ${g.n > 0 ? `win ${p(g.w / g.n)} (95% floor ${p(wilsonLower(g.w, g.n))})` : "—"}`;
+      console.log(`\nVolume clusters (top 3 of the last 3 days) — recorded on each alert, never shown in it`);
+      console.log(line(`at a cluster (within ${(CLUSTER_NEAR * 100).toFixed(1)}%)`, at));
+      console.log(line("cluster just below (0.3–1%)", above));
+      console.log(line("no cluster within 1% below", clear));
+      if (none.n > 0) console.log(`  ${none.n} settled call(s) with no cluster reading (alerted before the tag, or no data)`);
+      if (at.n < 50) console.log(`  Judge it at 50+ settled calls at a cluster (${at.n} so far); until then it's too few to tell from luck.`);
+      else if (wilsonLower(at.w, at.n) > breakeven && at.w / at.n > clear.w / Math.max(1, clear.n)) console.log("  Holding up: calls at a cluster beat the rest with a floor above breakeven.");
+      else console.log("  Not proven: calls at a cluster don't clearly beat the rest.");
     }
     // Confidence ladder: where the bot stands, and how the dip sandwiches did.
     let stage: Stage = "skeptical";
