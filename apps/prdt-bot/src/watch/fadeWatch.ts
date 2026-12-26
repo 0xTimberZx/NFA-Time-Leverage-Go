@@ -19,6 +19,7 @@ import { DEFAULT_FADE_PARAMS, type FadeParams } from "../analysis/fade.js";
 import { bandAt, DEFAULT_BAND_PARAMS, type BandParams } from "../analysis/band.js";
 import { wilsonLower } from "../analysis/leadLag.js";
 import { vaBreakSignal } from "../analysis/vaBreakout.js";
+import { CLUSTER_LOOKBACK_BARS, clusterTag, type ClusterTag } from "../analysis/clusters.js";
 import type { Dir } from "../analysis/prdtJournal.js";
 import { FadeOutcomeLog, callKey, handleReplies, latestOutcomes, TelegramError, type TelegramInbox, type TgMessage } from "./fadeReplies.js";
 import { FadeReviewLog, formatReviewMessage, reviewFadeCall } from "./fadeReview.js";
@@ -90,6 +91,8 @@ export interface FadeCall {
   confirm?: { symbol: string; pct: number | null };
   /** The 24h band at the signal bar (null = not enough data; absent = filter off or older call). */
   band?: BandReading | null;
+  /** Silent: top 3-day volume clusters vs the alert price (null = no data; absent = older call). */
+  cluster?: ClusterTag | null;
 }
 
 /**
@@ -1078,6 +1081,10 @@ export class FadeWatcher {
       const receipts = await this.dispatcher.dispatch(alert);
       const telegramMessageId = receipts["telegram"]?.messageId;
       const confirmPct = confirm === null ? null : confirmMove(await confirmCandles, sig.barClose, this.cfg.params.windowBars, this.barMs);
+      // Silent cluster tag: fetched after the alert is out, never shown, never delays it.
+      const cluster = await this.fetch(symbol, "15m", CLUSTER_LOOKBACK_BARS + 4)
+        .then((bars) => clusterTag(bars, alertPrice, sig.barClose + 1))
+        .catch(() => null);
       if (confirm !== null) console.log(`[fadewatch] ${symbol}: ${confirm.symbol} ${confirmPct === null ? "no data" : pct(confirmPct)} over the window (Peeper 1.02, recorded only)`);
       this.journal?.append({
         ts: now,
@@ -1095,6 +1102,7 @@ export class FadeWatcher {
         ...(telegramMessageId === undefined ? {} : { telegramMessageId }),
         ...(confirm === null ? {} : { confirm: { symbol: confirm.symbol, pct: confirmPct } }),
         ...(band === undefined ? {} : { band }),
+        cluster,
       });
       // Subscribers aren't told what the lead is: drop it from the "why".
       const leadPart = `${tag(this.cfg.lead)} ${signedPct(sig.leadPct)} and `;
