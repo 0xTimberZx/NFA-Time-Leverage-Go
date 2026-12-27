@@ -152,8 +152,17 @@ describe("FadeWatcher replies", () => {
       new AlertDispatcher([new FakeTelegram()]),
       async (symbol) => series[symbol as keyof typeof series]
     );
+    const asked: [string, number][] = [];
+    w.oiFetch = async (symbol, at) => {
+      asked.push([symbol, at]);
+      return { okx: -0.7, gate: null };
+    };
     await w.tick(3 * BAR + 4000);
-    expect(JSON.parse(readFileSync(join(dir, "j.jsonl"), "utf8").trim()).telegramMessageId).toBe(4242);
+    const row = JSON.parse(readFileSync(join(dir, "j.jsonl"), "utf8").trim());
+    expect(row.telegramMessageId).toBe(4242);
+    // Silent OI tag: recorded in the journal at the signal bar's close, never in the alert.
+    expect(row.oi).toEqual({ okx: -0.7, gate: null });
+    expect(asked).toEqual([["BTCUSDT", row.barClose + 1]]);
   });
 });
 
