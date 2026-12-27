@@ -1,0 +1,20 @@
+VERDICT — no. Flipping to DOWN after a lost fade call adds nothing; in the backtest it costs money in every variant.
+  • Backtest (2,520 calls, 1,080 losses, 540d): the DOWN follow-up wins 40–51% in every variant × asset × hold × entry
+    (108 cells; best per-asset cell 51.2%, n=215). Not one cell reaches even the 52.6% (1.9x) breakeven as a point estimate.
+    It is below the random-5m-close control (~50%) and the after-WIN control (~49–51%): after a lost UP call the
+    price more often keeps going UP over the next 15–60m (the reversal the fade bet on tends to arrive late), so DOWN is the wrong side.
+  • Clean losses (≥0.1% / ≥0.2% below entry) are worse, not better (41–46%). "Never ahead" losses are worst (41–46%, n=231).
+    "Gave it back" losses (45–50%) and two-losses-in-a-row (45–47%) are no better than a coin flip.
+  • Out of sample: the best first-half cell (two-losses BTC 15m next-5m, 57% on 99) fell to 46.6% (n=116) in the second
+    half; the clean thresholds chosen on the first half scored 42–45% in the second half. Only 1 of 72 per-asset cells is
+    above 54.1% in the second half.
+  • Combined at 1.85x: the fade alone makes +0.057 units per call; adding the flip cuts that to −0.013…+0.045 in every
+    variant (Δ −0.012 to −0.070 u/call). Least bad: never-ahead (only 231 flips, so it loses least, it doesn't help).
+  • Live (286 rebuilt alerts, Nov 10 → Dec 23) looks better — any-loss 56–60%, gave-back 30m 63.8% (n=94, floor 53.8%) — but it
+    is not evidence for the flip: in the same weeks the after-WIN DOWN control (entered at the settle) won 54–61% and random 5m DOWN bets 51–52%, i.e. the
+    period drifted down and any DOWN bet did well. The backtest's own calls in that window show the same (any-loss 54–59%,
+    after-win 53–60%), and that window is just the tail of the 540d backtest, where the overall answer is 45–47%. Live n is
+    small, BTC and ETH alerts fire together (so n is closer to half), and 3 of 108 live flip cells clearing
+    the 52.6% floor is about what chance gives (~5%).
+  • Plain answer: don't add a flip-after-loss bet. If anything, the follow-through after a loss leans the fade's way (UP), but that
+    was not the question and was not tested out of sample here.
