@@ -1016,6 +1016,29 @@ async function cmdFadeWatch(flags: Map<string, string>): Promise<void> {
       else if (wilsonLower(fall.w, fall.n) > breakeven && fall.w / fall.n > not.w / Math.max(1, not.n)) console.log("  Holding up: OI-falling calls beat the rest with a floor above breakeven.");
       else console.log("  Not proven: OI-falling calls don't clearly beat the rest.");
     }
+    {
+      // Shadow "skip weak CORE dumps": what skipping CORE drops under 1.67% would have done.
+      // Nothing is skipped; this only splits the settled calls by the CORE move at the alert.
+      // reports/fade-core-threshold-2026-12-27.txt: the 1.50–1.67% bucket won 52.4% out-of-sample.
+      const SKIP_BELOW = 0.0167, PRDT_BE = 0.541;
+      const settled = calls.filter((c) => score.byCall[callKey(c)] !== undefined && Number.isFinite(c.leadPct));
+      const grp = (f: (d: number) => boolean) => {
+        const g = settled.filter((c) => f(Math.abs(c.leadPct)));
+        return { n: g.length, w: g.filter((c) => score.byCall[callKey(c)]).length };
+      };
+      const cut = grp((d) => d < SKIP_BELOW), cut16 = grp((d) => d < 0.016), kept = grp((d) => d >= SKIP_BELOW);
+      const ev = (g: { n: number; w: number }) => (g.n ? (cfg.payout - 1) * (g.w / g.n) - (1 - g.w / g.n) : 0);
+      const line = (label: string, g: { n: number; w: number }) =>
+        `  ${label.padEnd(34)} n=${String(g.n).padStart(4)}  ${g.n > 0 ? `win ${p(g.w / g.n)} (95% floor ${p(wilsonLower(g.w, g.n))}) · ${ev(g) >= 0 ? "+" : ""}${ev(g).toFixed(3)}/call` : "—"}`;
+      console.log(`\nShadow · skip weak CORE dumps (< 1.67%) — nothing is skipped, calls are only split by CORE's drop`);
+      console.log(line("CORE drop 1.50–1.67% (would skip)", cut));
+      console.log(line("  of which 1.50–1.60%", cut16));
+      console.log(line("CORE drop ≥ 1.67% (would send)", kept));
+      if (cut.n < 150) console.log(`  Decide at 150 settled weak-dump calls (${cut.n} so far). Backtest out-of-sample: skip 52.4%, send 59.4%.`);
+      else if (cut.w / cut.n < PRDT_BE && kept.w / Math.max(1, kept.n) > PRDT_BE)
+        console.log(`  Switch candidate: weak dumps are below ${p(PRDT_BE)} and the rest above it. Turn on the skip rule.`);
+      else console.log(`  Keep sending them: the weak dumps aren't clearly below ${p(PRDT_BE)}, or the rest isn't above it.`);
+    }
     // Confidence ladder: where the bot stands, and how the dip sandwiches did.
     let stage: Stage = "skeptical";
     try {
