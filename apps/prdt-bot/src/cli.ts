@@ -38,6 +38,7 @@ import {
 import { analyzeLeadLag, formatLeadLag, wilsonLower, DEFAULT_LEADLAG_PARAMS, type LeadLagParams } from "./analysis/leadLag.js";
 import { analyzeFade, formatFade, DEFAULT_FADE_PARAMS, type FadeParams, type FadeSide } from "./analysis/fade.js";
 import { CLUSTER_NEAR, clusterGroup } from "./analysis/clusters.js";
+import { OI_FALL_PCT, oiGroup, oiTag } from "./analysis/oiTag.js";
 import { FadeWatcher, FadeJournal, NEAR_LOW_FILTER, SKIPPED_NOT_NEAR_LOW, TOP_OF_RANGE, confirmJoined, fadeWatchConfigFromEnv, inNyOpenWindow, isNearLowCall, isTopOfRange, scoreFadeCalls, type FadeCall } from "./watch/fadeWatch.js";
 import { AaveHealthMonitor, aaveConfigFrom } from "./watch/aaveHealthRun.js";
 import { FadeOutcomeLog, TelegramInbox, callKey, formatRecord, latestOutcomes, withAutoMissed, yourRecord } from "./watch/fadeReplies.js";
@@ -994,6 +995,27 @@ async function cmdFadeWatch(flags: Map<string, string>): Promise<void> {
       else if (wilsonLower(at.w, at.n) > breakeven && at.w / at.n > clear.w / Math.max(1, clear.n)) console.log("  Holding up: calls at a cluster beat the rest with a floor above breakeven.");
       else console.log("  Not proven: calls at a cluster don't clearly beat the rest.");
     }
+    {
+      // Silent "OI falling" tag: recorded on each alert, never shown in it.
+      const settled = calls.filter((c) => score.byCall[callKey(c)] !== undefined);
+      const group = (k: "falling" | "not" | null, src: "okx" | "gate" | "either") => {
+        const g = settled.filter((c) => oiGroup(c.oi, src) === k);
+        return { n: g.length, w: g.filter((c) => score.byCall[callKey(c)]).length };
+      };
+      const line = (label: string, g: { n: number; w: number }) =>
+        `  ${label.padEnd(34)} n=${String(g.n).padStart(4)}  ${g.n > 0 ? `win ${p(g.w / g.n)} (95% floor ${p(wilsonLower(g.w, g.n))})` : "—"}`;
+      const fall = group("falling", "either"), not = group("not", "either"), none = group(null, "either");
+      const cut = `${OI_FALL_PCT.toFixed(2)}%`;
+      console.log(`\nOI falling (perp OI change over the last closed hour ≤ ${cut}) — recorded on each alert, never shown in it`);
+      console.log(line("OI falling (OKX, else Gate)", fall));
+      console.log(line("OI not falling", not));
+      const gf = group("falling", "gate"), gn = group("not", "gate");
+      if (gf.n + gn.n > 0) console.log(`  Gate only: falling n=${gf.n}${gf.n ? ` win ${p(gf.w / gf.n)}` : ""} · not n=${gn.n}${gn.n ? ` win ${p(gn.w / gn.n)}` : ""}`);
+      if (none.n > 0) console.log(`  ${none.n} settled call(s) with no OI reading (alerted before the tag, or no data)`);
+      if (fall.n < 180) console.log(`  Judge it at 180 settled OI-falling calls (${fall.n} so far); backtest hint 62–70%, unproven.`);
+      else if (wilsonLower(fall.w, fall.n) > breakeven && fall.w / fall.n > not.w / Math.max(1, not.n)) console.log("  Holding up: OI-falling calls beat the rest with a floor above breakeven.");
+      else console.log("  Not proven: OI-falling calls don't clearly beat the rest.");
+    }
     // Confidence ladder: where the bot stands, and how the dip sandwiches did.
     let stage: Stage = "skeptical";
     try {
@@ -1041,6 +1063,7 @@ async function cmdFadeWatch(flags: Map<string, string>): Promise<void> {
   }
   console.log(`[fadewatch] direct-message subscribers: ${subscribers === null ? "off (set SUBSCRIBER_KEY to turn on)" : subscribers.list().length}`);
   const watcher = new FadeWatcher(watchCfg, dispatcher, undefined, inbox, imbalance, subscribers);
+  watcher.oiFetch = oiTag; // silent "OI falling" tag on each alert
   // Hourly Deribit option-positioning snapshots for a later pin test. Logging only. DERIBIT_LOG=off stops it.
   if ((process.env.DERIBIT_LOG ?? "on").toLowerCase() !== "off" && flags.get("report") !== "true" && flags.get("review") !== "true") {
     const oi = new DeribitOiLogger(process.env.DERIBIT_LOG_PATH ?? "./data/deribit-oi.jsonl");
