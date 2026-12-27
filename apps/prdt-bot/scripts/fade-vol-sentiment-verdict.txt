@@ -1,0 +1,48 @@
+VERDICT (plain)
+
+Does any gauge help? Not reliably, and no gauge gets the fade to a trustworthy 70%.
+
+- Exactly one picked cell reaches 70% out of sample: OKX 1H OI change, bottom 20%. That means OI fell ≥0.54% over the last
+  closed hour before the call. H2: 70.0% (60), Wilson floor 57.5%, keeping 28% of H2 calls (~62 a month pooled BTC+ETH).
+  Why not to trust it:
+    · OKX keeps only 60 days of 1H rubik data, so "H2" is 30 days and 60 calls. Its permutation p-values are 0.21–0.44,
+      and it is 1 of 110 single-feature cells.
+    · Its live 68% (76) comes from the same weeks, so it does not confirm anything.
+    · The same idea rebuilt from Gate OI on the same closed hours gives 62% (34) / 63% (52) / live 62%. On the 4 months
+      before the OKX window it gives 62% (63), floor 49.6%. Gate's own 180-day "OI change over the last hour" bottom 20%
+      scores 53% (129) out of sample. Read it as maybe +4 points, not +12.
+  Even taken at face value, it does not earn more. 70% × ~62 calls/month = 18.3 units/month, against 58.5% × ~225 calls/month
+  = 18.6 for the unfiltered fade over the same 30 days (1.85x, 1-unit stakes).
+- A filter that wins 70% beats the unfiltered fade only if it keeps more than about 21% of calls (unfiltered 540d H2 is 57.5%).
+  Every picked cell earns less per month than not filtering. OKX OI is the closest, barely below; its 28% kept is about the
+  break-even share at that window's 58.5% base. Most earn far less.
+- Implied vol: Deribit's DVOL history is switched off, so a trade-IV proxy stands in. It helps nothing out of sample.
+  · The 1h IV change looked like the strongest signal in the study: top 20% won 64% (223) in H1. Its tails p = 0.0004 was
+    the only Bonferroni-significant test. In H2 that cell fell to 58% (294), and the bottom 20% flipped from 46% to 61%.
+    That is a regime that came and went, not an edge.
+  · IV level, 30-day percentile, 24h change and IV − realized vol: OOS 57–61% against a 57–58% base.
+- Sentiment (Gate taker flow, long/short, liquidations, funding; OKX taker, long/short, funding): every picked cell falls
+  back to 39–65% OOS (OKX L/S mid tercile: 67% in H1 → 39% (28) in H2). Only two sentiment cells have an OOS floor above 52.6%:
+    · Gate funding top 20%: 65% (69), floor 53.4%, 14% of calls.
+    · Gate L/S ratio T3: 58% (447), floor 53.1%. The ratio drifted up, so this cell keeps 89% of H2 calls; it is the base rate.
+  Both earn less than the unfiltered fade.
+  · The best two-feature combos show overfitting in plain view. On the 180d set, H1 89% (27) became 53% (49) in H2. On the
+    540d set, 73% (67) became 62% (74).
+- Fear & Greed could not be fetched (the proxy refused api.alternative.me), so the daily regime split was not run.
+- The fade's own context: the CORE drop's middle tercile (1.67–2.00%) is the best large-sample cell. It wins 61% (432) OOS,
+  floor 56.2%, but only 49 calls/month, earning 6.2 vs 9.7 units/month. In hindsight, the weak cell is CORE drops of
+  1.50–1.67% (53.5% over all 828 calls). That points at the lead threshold, not at any gauge, and it would need its own test.
+  Nothing here changes a default.
+
+How much data a 70% claim needs: about 182 filtered calls to tell 70% from a known 60% (two-sided 5%, 80% power), and 356
+per group to tell a filtered 70% from an unfiltered 60% when both are estimated. The OKX OI cell has 60 OOS calls.
+
+Multiple testing: 22 features, 110 cells, 88 permutation tests and 3,900 combo cells. In H1, 6 of 44 tests had p < 0.05;
+2.2 are expected by chance. In H2, 2 of 44 did (2.2 expected), so the OOS hits look like chance. The one
+Bonferroni-significant result is in H1 and did not survive H2.
+
+Shadow tag? At most one, and only as a silent data-collection tag: "OI falling". Log on each fade alert, without changing
+the alert or sending anything, the OKX 1H OI change over the last closed hour, and flag it when ≤ −0.54%. Also log Gate's
+closed-hour OI change, since its history is longer. It costs nothing, has a plausible cause (longs flushed into the dump),
+and about 180 tagged calls would settle 70% vs 60%. At the live alert rate that takes about 3 months. No other gauge
+deserves a tag. This report adds no tag; that would be a separate change.
