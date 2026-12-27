@@ -1,0 +1,44 @@
+SUMMARY TABLE: pooled BTC+ETH, OKX 5m, 540d. H2 = out-of-sample half (2026-04-01 → 2026-12-27). u/mo = units per month, 1-unit stakes.
+rule                                    full n  win    floor  | H1 win (n)   | H2 win (n)   H2 floor  H2 upper | H2 calls/mo  u/mo@1.85x  u/mo@1.76x | live win (n)
+trigger 1.5% (today)                    2520   57.1%  55.2%  | 57.3% (1145) | 57.0% (1375)  54.4%    59.6%    |   155.0        8.50        0.55     | 58.0% (286)
+trigger raised to 1.6% (scanner re-run) 2190   57.6%  55.5%  | 57.7% (1007) | 57.6% (1183)  54.7%    60.4%    |   133.4        8.66        1.75     |   n/a
+trigger raised to 1.67% (re-run)        1956   57.6%  55.4%  | 57.6% ( 889) | 57.6% (1067)  54.7%    60.6%    |   120.3        7.98        1.74     |   n/a
+1.5% trigger, SKIP CORE <1.6%           2003   58.5%  56.3%  | 58.3% ( 908) | 58.6% (1095)  55.7%    61.5%    |   123.5       10.45        3.94     | 61.4% (236)
+1.5% trigger, SKIP CORE <1.67%          1666   59.1%  56.7%  | 58.7% ( 753) | 59.4% ( 913)  56.1%    62.5%    |   102.9       10.11        4.61     | 62.1% (195)
+cut bucket alone: CORE 1.50–1.67%        854   53.4%  50.0%  | 54.6% ( 392) | 52.4% ( 462)  47.8%    56.9%    |    52.1       -1.61       -4.07     | 49.5% ( 91)
+cut bucket alone: CORE 1.50–1.60%        517   52.0%  47.7%  | 53.6% ( 237) | 50.7% ( 280)  44.9%    56.5%    |    31.6       -1.96       -3.38*    | 42.0% ( 50)
+re-fires a 1.67% trigger adds            356   52.8%  47.6%  | 54%   ( 167) | 52%   ( 189)  44.8%      —      |      —           —           —      |   n/a
+Breakevens 52.6% (1.9x) · 54.1% (PRDT 1.85x) · 56.7% (Speed after fees, 1.76x). (*1.50–1.60 H2 @1.76x: 31.6 calls/mo × −0.107 EV/call.)
+Permutation p, 1.50–1.67 vs ≥1.67 inside the 1.5% run (10k shuffles, two-sided): full 0.006 · H1 0.185 · H2 0.015 · live 0.054.
+  By asset: BTC full 0.007 / H1 0.155 / H2 0.014. ETH full 0.32 / H1 0.73 / H2 0.33. The gap is mostly BTC's.
+Picked on H1 alone: as a trigger, H1 picks 1.5% (most H1 units/month, so no change) and 1.6% by H1 win rate. As a skip filter, H1 picks 1.6% by units/month.
+  H1 → H2: skip<1.6% scores 58.6% / 10.45 u/mo in H2, against 57.0% / 8.50 for today's rule. 1.67% was not H1's pick, but it scores about the same in H2 (59.4% / 10.11).
+
+VERDICT
+- Do NOT just change leadMovePct from 1.5% to 1.67%. The live watcher allows one open call per symbol (openUntil), like the backtest. Today a
+  1.5–1.67% call blocks the rest of that dump. With a 1.67% trigger, the same dump fires 5–25 minutes later, once CORE crosses 1.67%. Those 356
+  late re-fires win 52.8% (H2 52%), the same weak calls arriving later. Net effect: win 57.1% → 57.6%, while 8.50 → 7.98 u/mo at 1.85x
+  (out-of-sample). At 1.85x that loses money against today's rule. At 1.76x it helps a little (0.55 → 1.74), but the skip rule below beats it at both.
+- What the data does support is a SKIP rule: keep detecting at 1.5% (so the call still locks the symbol for 30m), and don't send it when CORE fell
+  less than ~1.6–1.67%. Out-of-sample, skip<1.67% wins 59.4% (913 calls, floor 56.1%), and units per month rise from 8.50 to 10.11 at 1.85x and from 0.55 to
+  4.61 at Speed's 1.76x. Calls fall from 155 to 103 a month (34% dropped). H1 alone would have picked 1.6% (58.6%, 10.45 u/mo out-of-sample).
+  The data cannot tell 1.6% from 1.67% apart, so 1.67% is fine. It is not better than 1.6%.
+- The cut calls lose money. They don't merely make less. Out-of-sample the 1.50–1.67% bucket wins 52.4% (Wilson 95% 47.8–56.9%), EV −0.031/call at 1.85x
+  and −0.078 at 1.76x. Live: 49.5% on 91 calls. The 1.50–1.60% slice is worse: 50.7% H2, 42% live. The upper bound is above 54.1%, so
+  "breakeven-ish" isn't ruled out, especially on ETH (54.2% H2, EV ≈ 0). BTC's cut calls are clearly below breakeven (50.5% H2).
+- How much to trust it: the gap is fairly steady. Kept beat cut in 5 of 6 non-overlapping 90-day blocks, median +7 pts. The exception is Jul–Oct 2025
+  (cut 67%, kept 51%), and Jul–Oct 2026 was flat. But it is not proven: in H1 alone the gap is +4.1 pts with p=0.19, and it was the H2 + live look
+  that put 1.67% on the table. Neither of those is untouched data any more.
+- No cap: drops of 2–2.5%, 2.5–3% and >3% win 56.9%, 57.1% and 57.5% over the full sample. The 2.5–3% band's H2 dip (51%, n=79) follows an H1 of 64% and is noise.
+- Recommendation: keep 1.5% live for now and add a silent shadow. Each alert gets a "would skip: CORE <1.67%" (and <1.6%) tag in the journal,
+  with no change to what is sent. It is free, and it is the only clean test left. Be realistic about speed: telling 59% from 52.5% needs ~790 calls per
+  group. The cut bucket gets ~50–60 live calls a month, so formal proof would take more than a year. Set the rule now: after ~150 tagged cut calls (~3
+  months), switch to the skip rule if the cut bucket is still below 54.1% and the kept bucket above it. For Speed (1.76x) bets, the case for skipping
+  is stronger now: the 1.5% rule barely clears 56.7%, and the cut bucket is −0.08 EV/call there in every view.
+- Multiple testing: 86 result rows (51 main threshold/band × scope looks, each with halves and thirds). By chance about 4 rows would clear a 5% bar.
+  Only the pooled/BTC split (p≈0.006 full) gets near Bonferroni's 0.001, and that p is optimistic because the 1.67% cut-point was chosen after looking.
+- Data notes: the 1.5% row reproduces the existing backtest (2520 calls, BTC 1221 / ETH 1299, 57.1%, floor 55.2%). Halves split by calendar
+  midpoint of this 540d window (1145 / 1375). The vol-sentiment study split by its own coverage (1161 / 1359), hence the small differences.
+  Live = 286 of 286 journal rows. The live window (2026-11-10 → 12-23) lies inside H2 and the newest third, so it is not independent.
+
+DETAILS
