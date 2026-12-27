@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { gateHourChange, oiGroup, oiTag, okxHourChange, OI_FALL_PCT } from "./oiTag.js";
 
-const H = 3_600_000;
 const at = Date.UTC(2026, 11, 27, 14, 20); // 14:20 → last closed hour is 13:00–14:00
 
 describe("okxHourChange", () => {
