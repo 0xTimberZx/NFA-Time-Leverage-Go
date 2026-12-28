@@ -9,8 +9,9 @@
 //   kc-ant-last / kc-ant-index                      KuCoin ANTUSDTM, .KANTUSDT
 //   kc-btc-last / kc-btc-index                      control: KuCoin XBTUSDTM, .KXBTUSDT
 //   gate-ant-last / gate-ant-index / gate-ant-mark  Gate ANT_USDT (Gate serves only the last 10,000 1m bars)
-//   weex-ant-last / weex-btc-last                   WEEX cmt_antusdt / cmt_btcusdt (only if the host is reachable)
-// Funding: okx-ant-funding, okx-btc-funding, kc-ant-funding, gate-ant-funding  ([{t, rate}])
+//   weex-ant-last / weex-ant-index / weex-ant-mark  WEEX ANTUSDT (futures API v3, priceType LAST/INDEX/MARK)
+//   weex-btc-last / weex-btc-index / weex-btc-mark  control: WEEX BTCUSDT
+// Funding: okx-ant-funding, okx-btc-funding, kc-ant-funding, gate-ant-funding, weex-ant-funding, weex-btc-funding ([{t, rate}])
 // No listed-stock 1m series: Pyth Hermes' historical endpoint (/v2/updates/price/{time}) answered HTTP 401
 // "unauthorized" on 2026-12-28, so it is not a keyless source and is not used.
 
@@ -113,18 +114,29 @@ async function gateFunding(contract: string) {
   return j.map((r) => ({ t: r.t * 1000, rate: +r.r })).filter((r) => r.t >= START && r.t < END).sort((a, b) => a.t - b.t);
 }
 
-// WEEX (contract API v2, public market endpoint). Unverified here: the host was refused by this session's
-// network, so this path is written from the documented shape [t,o,h,l,c,baseVol,quoteVol] and must be
-// checked on first real use.
-async function weex(symbol: string): Promise<Bar[]> {
+// WEEX futures API v3 (public, keyless): /capi/v3/market/historyKlines, ≤100 bars per call, startTime/endTime
+// inclusive, priceType LAST | INDEX | MARK; rows [openTime, o, h, l, c, baseVol, closeTime, quoteVol, ...].
+async function weex(symbol: string, priceType: "LAST" | "INDEX" | "MARK"): Promise<Bar[]> {
   const out: Bar[] = [];
-  for (let start = START; start < END; start += 1_000 * MIN) {
-    const end = Math.min(END, start + 1_000 * MIN);
-    const j = (await getJson(`https://api-contract.weex.com/capi/v2/market/historyCandles?symbol=${symbol}&granularity=1m&startTime=${start}&endTime=${end}&limit=1000&priceType=LAST`, 2)) as string[][];
-    for (const r of j) out.push({ t: +r[0]!, o: +r[1]!, h: +r[2]!, l: +r[3]!, c: +r[4]!, v: +(r[6] ?? 0) });
-    await sleep(200);
+  for (let start = START; start < END; start += 100 * MIN) {
+    const end = Math.min(END - MIN, start + 99 * MIN);
+    const j = (await getJson(`https://api-contract.weex.com/capi/v3/market/historyKlines?symbol=${symbol}&interval=1m&startTime=${start}&endTime=${end}&limit=100&priceType=${priceType}`)) as (string | number)[][];
+    for (const r of j) out.push({ t: +r[0]!, o: +r[1]!, h: +r[2]!, l: +r[3]!, c: +r[4]!, v: +(r[7] ?? 0) });
+    await sleep(130); // 500 weight / 10 s, weight 5 per call
   }
   return dedupe(out);
+}
+// /capi/v3/market/fundingRate: span ≤ 7 days per call.
+async function weexFunding(symbol: string) {
+  const out: { t: number; rate: number }[] = [];
+  for (let start = START; start < END; start += 7 * 24 * 60 * MIN) {
+    const end = Math.min(END - 1, start + 7 * 24 * 60 * MIN - 1);
+    const j = (await getJson(`https://api-contract.weex.com/capi/v3/market/fundingRate?symbol=${symbol}&startTime=${start}&endTime=${end}&limit=1000`)) as { fundingTime: number; fundingRate: string }[];
+    for (const r of j) out.push({ t: +r.fundingTime, rate: +r.fundingRate });
+    await sleep(200);
+  }
+  const m = new Map(out.map((r) => [r.t, r]));
+  return [...m.values()].filter((r) => r.t >= START && r.t < END).sort((a, b) => a.t - b.t);
 }
 
 const jobs: [string, () => Promise<unknown[]>][] = [
@@ -145,8 +157,14 @@ const jobs: [string, () => Promise<unknown[]>][] = [
   ["gate-ant-index", () => gate("index_ANT_USDT")],
   ["gate-ant-mark", () => gate("mark_ANT_USDT")],
   ["gate-ant-funding", () => gateFunding("ANT_USDT")],
-  ["weex-ant-last", () => weex("cmt_antusdt")],
-  ["weex-btc-last", () => weex("cmt_btcusdt")],
+  ["weex-ant-last", () => weex("ANTUSDT", "LAST")],
+  ["weex-ant-index", () => weex("ANTUSDT", "INDEX")],
+  ["weex-ant-mark", () => weex("ANTUSDT", "MARK")],
+  ["weex-btc-last", () => weex("BTCUSDT", "LAST")],
+  ["weex-btc-index", () => weex("BTCUSDT", "INDEX")],
+  ["weex-btc-mark", () => weex("BTCUSDT", "MARK")],
+  ["weex-ant-funding", () => weexFunding("ANTUSDT")],
+  ["weex-btc-funding", () => weexFunding("BTCUSDT")],
 ];
 const only = args.get("only")?.split(",");
 for (const [name, fn] of jobs) {

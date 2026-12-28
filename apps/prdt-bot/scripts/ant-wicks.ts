@@ -69,10 +69,15 @@ const markets = [
   mk("OKX ANT", "ANT", "okx-ant-last", "okx-ant-index", "okx-ant-mark", "OKX ANTHROPIC-USDT index"),
   mk("KuCoin ANT", "ANT", "kc-ant-last", "kc-ant-index", null, "KuCoin .KANTUSDT index"),
   mk("Gate ANT", "ANT", "gate-ant-last", "gate-ant-index", "gate-ant-mark", "Gate index_ANT_USDT"),
-  mk("WEEX ANT", "ANT", "weex-ant-last", "okx-ant-index", null, "OKX ANTHROPIC-USDT index (cross-venue)"),
+  mk("WEEX ANT", "ANT", "weex-ant-last", "weex-ant-index", "weex-ant-mark", "WEEX ANTUSDT index"),
+  mk("WEEX ANT vs OKX idx", "ANT", "weex-ant-last", "okx-ant-index", "weex-ant-mark", "OKX ANTHROPIC-USDT index (cross-venue)"),
+  // venue vs venue: same-minute last-price high/low against OKX's last-price high/low
+  mk("WEEX ANT vs OKX last", "ANT", "weex-ant-last", "okx-ant-last", null, "OKX ANTHROPIC-USDT-SWAP last (cross-venue)"),
+  mk("KuCoin ANT vs OKX last", "ANT", "kc-ant-last", "okx-ant-last", null, "OKX ANTHROPIC-USDT-SWAP last (cross-venue)"),
+  mk("WEEX BTC vs OKX last (ctl)", "BTC", "weex-btc-last", "okx-btc-last", null, "OKX BTC-USDT-SWAP last (cross-venue)"),
   mk("OKX BTC (ctl)", "BTC", "okx-btc-last", "okx-btc-index", "okx-btc-mark", "OKX BTC-USDT index"),
   mk("KuCoin BTC (ctl)", "BTC", "kc-btc-last", "kc-btc-index", null, "KuCoin .KXBTUSDT index"),
-  mk("WEEX BTC (ctl)", "BTC", "weex-btc-last", "okx-btc-index", null, "OKX BTC-USDT index (cross-venue)"),
+  mk("WEEX BTC (ctl)", "BTC", "weex-btc-last", "weex-btc-index", "weex-btc-mark", "WEEX BTCUSDT index"),
 ].filter((m): m is Market => m !== null);
 
 interface Row { t: number; s: Session; L: Bar; R: Bar; M: Bar | null; up: number; dn: number; wick: number; side: 1 | -1 }
@@ -107,7 +112,7 @@ function dist(rows: Row[]) {
   return `${pad(rows.length, 6)} ${pad(pct(q(w, 0.5), 3), 8)} ${pad(pct(q(w, 0.9), 3), 8)} ${pad(pct(q(w, 0.99), 3), 8)} ${pad(pct(Math.max(...w, -Infinity), 2), 8)}` +
     TH.map((th) => pad(pct(w.filter((x) => x > th).length / Math.max(1, w.length), 3), 9)).join("");
 }
-const DIST_HDR = `${padr("market / session", 28)} ${pad("bars", 6)} ${pad("p50", 8)} ${pad("p90", 8)} ${pad("p99", 8)} ${pad("max", 8)}${TH.map((t) => pad(`>${(t * 100).toFixed(1)}%`, 9)).join("")}`;
+const DIST_HDR = `${padr("market / session", 34)} ${pad("bars", 6)} ${pad("p50", 8)} ${pad("p90", 8)} ${pad("p99", 8)} ${pad("max", 8)}${TH.map((t) => pad(`>${(t * 100).toFixed(1)}%`, 9)).join("")}`;
 
 // ---------- events (deduped: biggest wick within any 5-minute run) ----------
 function events(rows: Row[], pred: (r: Row) => boolean): number[] {
@@ -157,7 +162,7 @@ const hitRound = (x: number, R: number, off: number) => { const k = Math.round((
 const ROUND: Record<string, number[]> = { ANT: [5, 10], BTC: [500, 1000] };
 say(`Window ${new Date(FROM).toISOString()} → ${new Date(TO).toISOString()} (bars with open time in it). Iterations for placebo: ${ITERS}.`);
 say(`Markets loaded: ${markets.map((m) => `${m.name} [last vs ${m.refName}${m.mark ? ", mark" : ""}]`).join("; ")}`);
-const missing = ["weex-ant-last", "weex-btc-last"].filter((n) => !load(n));
+const missing = ["weex-ant-last", "weex-ant-index", "weex-btc-last"].filter((n) => !load(n));
 if (missing.length) say(`Not available (fetch failed or host refused): ${missing.join(", ")}`);
 say();
 
@@ -171,8 +176,8 @@ for (const [label, R] of [["1m", rows1], ["5m", rows5]] as const) {
   say(DIST_HDR);
   for (const m of markets) {
     const rows = R.get(m.name)!;
-    say(`${padr(m.name + " / all", 28)} ${dist(rows)}`);
-    for (const s of SESSIONS) { const rs = rows.filter((r) => r.s === s); if (rs.length) say(`${padr("   " + s, 28)} ${dist(rs)}`); }
+    say(`${padr(m.name + " / all", 34)} ${dist(rows)}`);
+    for (const s of SESSIONS) { const rs = rows.filter((r) => r.s === s); if (rs.length) say(`${padr("   " + s, 34)} ${dist(rs)}`); }
   }
 }
 
@@ -186,14 +191,14 @@ for (const m of markets.filter((x) => x.asset === "ANT")) {
   for (const i of top) {
     const r = rows[i]!;
     const me = r.M ? (r.side === 1 ? r.M.h / r.R.h - 1 : r.R.l / r.M.l - 1) : NaN;
-    say(`  ${padr(m.name, 11)} ${new Date(r.t).toISOString().slice(0, 16)} ${padr(r.s, 9)} ${r.side === 1 ? "up  " : "down"} wick ${pad(pct(r.wick), 6)}  last ${r.side === 1 ? r.L.h : r.L.l}  ref ${r.side === 1 ? r.R.h : r.R.l}${r.M ? `  mark excess ${pct(me)}` : ""}`);
+    say(`  ${padr(m.name, 19)} ${new Date(r.t).toISOString().slice(0, 16)} ${padr(r.s, 9)} ${r.side === 1 ? "up  " : "down"} wick ${pad(pct(r.wick), 6)}  last ${r.side === 1 ? r.L.h : r.L.l}  ref ${r.side === 1 ? r.R.h : r.R.l}${r.M ? `  mark excess ${pct(me)}` : ""}`);
   }
 }
 
 say("\nCross-venue coincidence: share of one venue's ≥0.5% wick events where another ANT venue also wicked ≥0.3% beyond its own index,");
 say("same side, within ±2 minutes (a venue-specific push should mostly NOT show up elsewhere). Random = same test at random minutes.");
 {
-  const ants = markets.filter((x) => x.asset === "ANT");
+  const ants = markets.filter((x) => ["OKX ANT", "KuCoin ANT", "Gate ANT", "WEEX ANT vs OKX idx"].includes(x.name));
   for (const a of ants) for (const b of ants) {
     if (a === b) continue;
     const ra = rows1.get(a.name)!, rb = rows1.get(b.name)!, mb = byT(rb);
@@ -204,7 +209,7 @@ say("same side, within ±2 minutes (a venue-specific push should mostly NOT show
     const hit = ev.filter((i) => co(ra[i]!.t, ra[i]!.side)).length;
     let rh = 0, rn = 0;
     for (let n = 0; n < 3000; n++) { const r = ra[Math.floor(rnd() * ra.length)]!; if (r.t < tb0 || r.t > tb1) continue; rn++; if (co(r.t, rnd() < 0.5 ? 1 : -1)) rh++; }
-    say(`  ${padr(a.name, 11)} events seen on ${padr(b.name, 11)}: ${hit}/${ev.length} (${pct(hit / ev.length, 0)})  random minutes ${pct(rh / Math.max(1, rn), 1)}`);
+    say(`  ${padr(a.name, 19)} events seen on ${padr(b.name, 19)}: ${hit}/${ev.length} (${pct(hit / ev.length, 0)})  random minutes ${pct(rh / Math.max(1, rn), 1)}`);
   }
 }
 
@@ -329,7 +334,7 @@ for (const m of markets) {
     }
   }
 }
-for (const [name, f] of [["OKX ANT", "okx-ant-funding"], ["KuCoin ANT", "kc-ant-funding"], ["Gate ANT", "gate-ant-funding"], ["OKX BTC (ctl)", "okx-btc-funding"]] as const) {
+for (const [name, f] of [["WEEX ANT", "weex-ant-funding"], ["OKX ANT", "okx-ant-funding"], ["KuCoin ANT", "kc-ant-funding"], ["Gate ANT", "gate-ant-funding"], ["WEEX BTC (ctl)", "weex-btc-funding"], ["OKX BTC (ctl)", "okx-btc-funding"]] as const) {
   const fr = (load<{ t: number; rate: number }[]>(f) ?? []).filter((x) => x.t >= FROM && x.t < TO);
   if (!fr.length) { say(`funding ${name}: none cached`); continue; }
   const r = fr.map((x) => x.rate);

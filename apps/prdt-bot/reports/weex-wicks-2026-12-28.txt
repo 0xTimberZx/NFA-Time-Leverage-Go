@@ -3,276 +3,373 @@ Data window: 2026-12-14 00:00 → 2026-12-28 16:00 UTC (1m bars). Bands use 3 da
 Research only. Public, keyless market-data endpoints only. No trades, orders, alerts or watcher changes.
 This report is about the market. It contains no account, position, entry or liquidation price of any person.
 Scripts: scripts/ant-wicks-fetch.ts (fetch + cache) and scripts/ant-wicks.ts (tests).
+Re-run: NODE_USE_ENV_PROXY=1 npx tsx scripts/ant-wicks-fetch.ts --cache <dir>; npx tsx scripts/ant-wicks.ts --cache <dir> --iters 2000
 
 ======================================================================
-0. WHAT COULD NOT BE DONE: WEEX ITSELF WAS UNREACHABLE
+0. SOURCES AND WHAT WAS REFUSED
 ======================================================================
-Every WEEX host was refused from this session, so NO WEEX data is in this report:
-  - api-contract.weex.com:443  proxy: "connect_rejected, HTTP 403 (this session's network settings don't
-    allow this host)"; later from Node: "getaddrinfo ENOTFOUND api-contract.weex.com"
-  - contract.weex.com:443      proxy: "connect_rejected, HTTP 403"
-  - www.weex.com:443           proxy: "connect_rejected, HTTP 403"; via the page fetcher: "getaddrinfo ENOTFOUND www.weex.com"
-    (the docs, the ANTUSDT page, the stocks page and the API docs were all refused)
-Also refused or not usable:
-  - fapi.binance.com (Binance futures): proxy HTTP 403. api.bybit.com: "The Amazon CloudFront distribution
-    is configured to block access from your country".
-  - hermes.pyth.network /v2/updates/price/{time} (historical stock price): HTTP 401 "unauthorized". That is
-    not a keyless source, so it is NOT used. Only Pyth's public feed-metadata listing (which worked) is quoted below.
-So the question "does WEEX's ANTUSDT wick beyond its reference toward liquidation levels" CANNOT be answered
-from this data. What follows runs the same tests on the same instrument at three venues that were reachable
-(OKX, KuCoin, Gate), with BTC perps as controls. It tells you whether these wicks are a feature of the
-instrument and its reference, or something one venue does. The scripts already contain a WEEX fetcher
-(cmt_antusdt / cmt_btcusdt). It is written from WEEX's documented v2 shape but UNTESTED, because the host
-was refused. Once api-contract.weex.com is allowed, re-run the scripts and "WEEX ANT" / "WEEX BTC (ctl)"
-rows appear, measured against the OKX index as a cross-venue reference.
+Used (all public, keyless):
+  WEEX futures API v3  api-contract.weex.com/capi/v3/market/{exchangeInfo, historyKlines?priceType=LAST|INDEX|MARK, fundingRate}
+  WEEX docs/help       www.weex.com/api-doc/llms-full.txt, www.weex.com/help/articles/*, www.weex.com/learn/articles/*
+  OKX                  www.okx.com/api/v5 (history-candles, history-index-candles, history-mark-price-candles,
+                       funding-rate-history, public/instruments, market/index-components)
+  KuCoin futures       api-futures.kucoin.com/api/v1 (kline/query incl. index .KANTUSDT, contracts/active, funding-rates)
+  Gate futures         api.gateio.ws/api/v4/futures/usdt (candlesticks incl. index_/mark_, contracts, funding_rate)
+  Pyth feed listing    hermes.pyth.network/v2/price_feeds (metadata only)
+Refused / not usable:
+  - api-contract.weex.com and www.weex.com: at first the proxy answered "connect_rejected, HTTP 403 (this
+    session's network settings don't allow this host)". The owner allowed both hosts mid-session, and
+    WEEX data was then fetched. The old v2 path /capi/v2/market/contracts answered HTTP 503; the docs list
+    v3 as current.
+  - contract.weex.com: proxy HTTP 403 (not needed after v3).
+  - fapi.binance.com: proxy HTTP 403. api.bybit.com: "The Amazon CloudFront distribution is configured to
+    block access from your country".
+  - hermes.pyth.network /v2/updates/price/{time} (historical stock prices): HTTP 401 "unauthorized". That is
+    not keyless, so it is NOT used. No free keyless 1m series for the Nasdaq stock was reachable. Other
+    stock-data hosts are not allowed here and were not probed.
+  - Gate serves only the most recent 10,000 1m bars ("Maximum 10000 points recently are allowed"), so Gate
+    covers Dec 21 20:02 onward only.
 
 ======================================================================
 1. WHAT THE PRODUCT IS
 ======================================================================
-ANT = Anthropic PBC common stock, Nasdaq ticker ANT. It is a LISTED stock, not a pre-IPO or synthetic
-instrument, as of this window. The perps started as pre-IPO / pre-market contracts and became ordinary
-stock perps when the stock listed. Sources (public contract-info endpoints, fetched 2026-12-28, quoted
-verbatim as returned):
+ANTUSDT on WEEX is a USDT-settled perpetual on Anthropic PBC stock, Nasdaq ticker ANT. It is a LISTED stock
+in this window (not pre-IPO). Quotes are verbatim.
 
-  Pyth price-feed listing (hermes.pyth.network/v2/price_feeds, public metadata):
-    "description": "ANTHROPIC PBC / US DOLLAR", "display_symbol": "ANT", "nasdaq_symbol": "ANT",
-    "symbol": "Equity.US.ANT/USD",
-    "schedule": "America/New_York;0930-1600,0930-1600,0930-1600,0930-1600,0930-1600,C,C;0907/C,1126/C,
-                 1127/0930-1300,1224/0930-1300,1225/C,..."
-    → US regular hours 09:30–16:00 ET. Dec 24 is a half day (to 13:00). Dec 25 is closed.
+WEEX contract info (api-contract.weex.com/capi/v3/market/exchangeInfo, symbol ANTUSDT):
+  "symbol": "ANTUSDT", "contractType": "TRADIFI_PERPETUAL", "underlyingType": "Stocks",
+  "underlyingSubType": ["TradFi"], "maxLeverage": 20, "contractVal": 0.01,
+  "delivery": ["00:00:00", "08:00:00", "16:00:00"]   (funding every 8h at 00/08/16 UTC, which matches
+  the fundingRate history), "buyLimitPriceRatio": 0.05, "sellLimitPriceRatio": 0.05
+WEEX Learn article "Anthropic IPO Priced at $83: ANT Perps Trade Near $100 Pre-Debut" (labelled
+"Anthropic PBC (Derivatives)"):
+  "Anthropic priced its initial public offering at $83 a share on November 18, 2026"
+  "Before the stock's first Nasdaq trade under the ticker ANT on November 19, crypto traders had already
+   priced in a large first-day gain. On WEEX, the ANT-USDT perpetual traded at about $100 at 06:14 UTC"
+  "These pre-IPO perpetual contracts settle in USDT and give price exposure only, not shares."
+  "Once ANT opens on the Nasdaq, pre-IPO contracts lose their main source of uncertainty."
+Mark price and liquidation (WEEX help center):
+  help/articles/4413159644569: "The mark price is quoted from external sources, and there will be a certain
+    difference between the mark price and the latest execution price on WEEX." "The actual liquidation
+    price is based on the valuation calculated with the mark price."
+  help/articles/help_article_79190 (WEEX TradFi vs other TradFi products): "Liquidation Uses mark price based
+    on multiple data sources"
+  help/articles/48842594089625 (Futures Trading Terms): "“Mark Price” in respect of USDT-M Futures, means the
+    fair market value of the relevant Futures ... as calculated pursuant to the methodology set out in the
+    relevant Futures Trading Rules." "the Liquidation Price as quoted by WEEX on the Platform is for
+    reference only and shall not be binding on WEEX."
+  → Liquidation is on the MARK price. The mark/index formula and its source weights for ANTUSDT are not
+    published in anything read here.
+Trading hours (WEEX help center). The two pages conflict:
+  help/articles/gxumdv9v5cziwpohm11o8n5x: "US stock perpetuals trade 24/7, but liquidity can be vary by
+    market session."
+  help/articles/help_article_84489 (About WEEX TradFi futures): "Unlike crypto, traditional markets follow
+    fixed trading hours." "You can only open or close positions when the market is open, although funding
+    fees may still apply during certain periods."
+  The data settles it for ANTUSDT. WEEX ANTUSDT printed 1m bars with trades on every minute of the window,
+  weekends and Dec 24–26 included (25,440 of 25,440 bars, all with nonzero volume; 10,080 of 10,080 weekend/Dec 25 bars). It traded 24/7 here.
+Listed stock: the Pyth feed listing gives "description": "ANTHROPIC PBC / US DOLLAR", "nasdaq_symbol": "ANT",
+  "schedule": "America/New_York;0930-1600,...;1224/0930-1300,1225/C,...". That is regular hours 09:30–16:00
+  ET, a half day on Dec 24 and closed on Dec 25.
+Other venues listing the same instrument: OKX ANTHROPIC-USDT-SWAP ("preMktSwTime" 2026-11-19 17:21 UTC,
+  pre-market → standard perp; "lever": "50"), KuCoin ANTUSDTM ("marketType": "NASDAQ", "assetClass":
+  "STOCK", index ".KANTUSDT" from "binance_index","okx_index","bitget_index","finnhub","binance_futures",
+  "itick_stock"; "maxLeverage": 20), Gate ANT_USDT ("contract_type": "stocks", "mark_type": "index",
+  "leverage_max": "100").
+  OKX index components with weights: Massive 0.125, Kaiko_Reference_Rate 0.125, Pyth 0.125, Ondo_TICKER
+  0.125, Hyperliquid_Oracle 0.15, Binance_Index 0.25, Bybit_Index 0.05, OKX_LINEAR_PERPETUAL 0.05.
 
-  KuCoin futures contract ANTUSDTM (api-futures.kucoin.com/api/v1/contracts/active):
-    "marketType": "NASDAQ", "assetClass": "STOCK", "subMarketType": "US.STOCK",
-    "indexSymbol": ".KANTUSDT", "markMethod": "FairPrice", "fairMethod": "FundingRate",
-    "sourceExchanges": ["binance_index","okx_index","bitget_index","finnhub","binance_futures","itick_stock"],
-    "fundingRateGranularity": 28800000 (8h), "maxLeverage": 20, "maintainMargin": 0.025,
-    "firstOpenDate": 1794909600000 (2026-11-17 10:00 UTC)
-
-  OKX ANTHROPIC-USDT-SWAP (www.okx.com/api/v5/public/instruments):
-    "instFamily": "ANTHROPIC-USDT", "ctValCcy": "ANTHROPIC", "lever": "50", "state": "live",
-    "listTime": "1778146200000" (2026-05-07, as a pre-market contract),
-    "preMktSwTime": "1795108884100" (2026-11-19 17:21 UTC: switched from pre-market to a standard perp)
-  OKX index components (www.okx.com/api/v5/market/index-components?index=ANTHROPIC-USDT), weights as returned:
-    OKX_LINEAR_PERPETUAL 0.05, Massive ANT/USD 0.125, Kaiko_Reference_Rate ANT/USD 0.125,
-    Hyperliquid_Oracle ANT/USD 0.15, Ondo_TICKER ANT/USD 0.125, Pyth ANT/USD 0.125,
-    Binance_Index ANT/USDT 0.25, Bybit_Index ANT/USDT 0.05
-    → The index is a blend of stock reference rates and other venues' perp indexes. It includes 5% of OKX's
-      own perp. Outside US hours, most of these inputs can only come from 24/7 perp trading.
-
-  Gate ANT_USDT (api.gateio.ws/api/v4/futures/usdt/contracts):
-    "contract_type": "stocks", "mark_type": "index", "maintenance_rate": "0.005", "leverage_max": "100",
-    "funding_interval": 28800, "is_pre_market": false, "launch_time": 1794826607 (2026-11-16)
-
-  IPO date: web reports (secondary, not independently verified here: Yahoo Finance live blog, stocktitan,
-    admiralmarkets) say ANT priced at $83 and began trading on Nasdaq on 2026-11-19. That matches OKX's
-    preMktSwTime above.
-
-  WEEX ANTUSDT specifically: NOT VERIFIED (all WEEX hosts refused). Web-search summaries, not page text read
-    here, say that WEEX quotes stock futures 24/7, that its index is built "from multiple traditional market
-    data sources", and that WEEX uses "Mark Price" rather than "Last Traded Price" to trigger liquidations.
-    Treat all of these as UNCONFIRMED until WEEX's contract page or API is read. Its funding interval, index
-    weights, weekend handling and liquidation price type for ANTUSDT are unknown from this session.
-
-Reference used. A real-world traded reference exists (the Nasdaq stock). But no keyless public 1m stock
-series was reachable (the Pyth history endpoint returned 401, and other stock-data hosts are not allowed in
-this session; they were not probed). So each venue's last price is tested against THAT VENUE'S OWN INDEX
-(1m index klines). In US regular hours those indexes are driven by stock reference rates (component lists
-above). The comparison across venues is the second reference (cross-venue coincidence, below).
+Reference used, and why. WEEX's own INDEX klines are NOT an independent reference. They sit on top of WEEX's
+last price (|last − WEEX index| median 0.013%, p99 0.039%), and so does WEEX's mark (|last − mark| median
+0.006%). So "beyond WEEX's own index" can never show a wick. Two outside references are used instead:
+  (a) OKX's ANTHROPIC-USDT index, a stock-reference-rate blend (components above), and
+  (b) the other venues' last prices in the same minute (OKX, KuCoin): did WEEX go where the market did not?
+A minute-by-minute real-stock reference was not available (see section 0).
 
 Sessions (ET = UTC−5): rth 09:30–16:00 ET (Dec 24 to 13:00); ext 04:00–09:30 and 16:00–20:00 ET;
-overnight = other weekday hours; weekend = Sat/Sun; holiday = Dec 24 13:00 ET → end of Dec 26 ET
-(Dec 26 is a Saturday). The reference stock is live only in rth.
+overnight = other weekday hours; weekend = Sat/Sun; holiday = Dec 24 13:00 ET → end of Dec 26 ET.
 
 ======================================================================
-2. SUMMARY TABLE
+2. SUMMARY TABLE  (1m bars, Dec 14 00:00 – Dec 28 16:00 UTC, 21,120 bars per full-window market)
 ======================================================================
-1m bars, Dec 14 00:00 – Dec 28 16:00 UTC (Gate: only Dec 21 20:02 onward; Gate serves only 10,000 1m bars)
-                                 OKX ANT   KuCoin ANT  Gate ANT*  | OKX BTC ctl  KuCoin BTC ctl
-bars                              21,120     20,294      9,838    |   21,120       21,089
-T1 wick beyond index p50          0.102%     0.111%      0.036%   |   0.049%       0.048%
-T1 wick beyond index p99          0.376%     0.443%      0.122%   |   0.092%       0.211%
-T1 share of bars >0.5%            0.450%     0.631%      0.010%   |   0.000%       0.047%
-T1 share of bars >1%              0.118%     0.069%      0.010%   |   0.000%       0.000%
-T1 >0.5%: rth / weekend           0.59% / 0.95%  2.04% / 0.91%  0 / 0  |  0 / 0     0.03% / 0.04%
-T1 >0.5% same window as Gate*     0.193%     0.767%      0.010%   |   0.000%       0.071%
-events ≥0.5% (deduped 5 min)         35         41          1     |      0            5
-T2 excess retraced by t+5m (med)     56%        44%       146%    |  (n=0)          77%
-T2 |last−index| 5m after (med)    0.155%     0.309%      0.090%   |    —           0.270%
-cross-venue: event also on other    89% on KuCoin  63% on OKX   —   (random minute: 2.5–3.0%)
-T3 in est. liq band, ±0.15%       37.1%      36.6%     (n=1)    |  (n=0)         40.0% (n=5)
-   placebo mean / perm. p         33.5% / 0.36  29.3% / 0.24  —   |    —           25.1% / 0.38
-   all-bars base rate             40.1%      37.6%      51.6%    |   45.1%        46.4%
-T3 top-0.2% wicks, ±0.15% p       0.056      0.425      0.479    |   0.108        0.007  ← control
-T3 ±0.05% tolerance, ≥0.5% p      0.268      0.417       —       |    —           1.000
-T3 round ×5 USDT (≥0.5%) p        0.085      0.177       —       |  (×500) n/a     —
-T4 in band: back inside ref by 60m   38%        33%        —       |
-   not in band: back inside by 60m   45%        46%        —       |
-T5 |last − mark| median           0.007%       n/a      0.006%   |   0.002%         n/a
-T5 mark also ≥0.5% beyond index   20 of 35     n/a      0 of 1   |
-T5 funding (8h), Dec 14–28        26 neg, 18 zero, 0 pos  26 neg, 18 zero, 0 pos  2+/2−/40 zero | 35+/9−
-   (mean per 8h)                 −0.0195%   −0.0292%   +0.0002% |  +0.0034%
-* Gate covers Dec 21 20:02 – Dec 28 16:00 only (mostly the holiday week), so it is not comparable to the
-  full-window columns. The "same window" row compares like for like.
+                                       WEEX ANT     OKX ANT    KuCoin ANT | WEEX BTC   OKX BTC   KuCoin BTC
+reference                              OKX index    OKX index  KC index   | WEEX idx   OKX idx   KC idx
+T1 wick beyond reference, p50           0.103%      0.102%     0.111%     |  0.050%    0.049%    0.048%
+T1 wick beyond reference, p99           0.370%      0.376%     0.443%     |  0.084%    0.092%    0.211%
+T1 share of bars >0.5%                  0.398%      0.450%     0.631%     |  0.005%    0.000%    0.047%
+T1 share of bars >1%                    0.090%      0.118%     0.069%     |  0.000%    0.000%    0.000%
+T1 >0.5% in rth / weekend (5m bars)     see details
+VENUE vs VENUE: wick beyond OKX's same-minute last high/low
+   WEEX ANT vs OKX last:  p50 0.013%, p99 0.058%, max 0.13%, bars >0.3%: 0
+   KuCoin ANT vs OKX last: p50 0.052%, p99 0.308%, max 2.99%, bars >0.5%: 0.064%
+   WEEX BTC vs OKX last:  p50 0.005%, p99 0.023%, max 0.26%
+events ≥0.5% beyond reference (5-min dedupe)  30        35          41      |    1         0          5
+cross-venue: WEEX events also on OKX / KuCoin (≥0.3%, same side, ±2 min): 30/30 and 28/30  (random 2.7% / 3.2%)
+T2 excess retraced by t+5m (median)       46%         56%         44%      | BTC top-0.2% wicks: 167–177%
+T2 |last − ref| 5 min after (median)    0.198%      0.155%      0.309%     |  0.044%
+T3 ends in est. liq band (±0.15%)        46.7%       37.1%       36.6%      |
+   placebo mean / permutation p      33.6% / 0.075  33.5% / 0.36  29.3% / 0.24
+   all-bars base rate                    39.8%       40.1%       37.6%
+T3 same at ±0.05%: p                     0.555       0.242       0.407
+T3 controls (top-0.2% wicks, ±0.15%): WEEX BTC p=0.001, KuCoin BTC p=0.007, OKX BTC p=0.108
+T3 round ×5 USDT p                       0.529       0.085       0.177
+T4 back inside ref by 60m: band / not   36% / 44%   38% / 45%   33% / 46%
+T5 |last − mark| median                  0.006%      0.007%       n/a
+T5 mark also ≥0.5% beyond ref on wicks   29 of 30    20 of 35     n/a
+T5 funding (8h): neg / zero / pos        23/21/0     26/18/0     26/18/0    |  WEEX BTC 4 neg / 40 pos
+   mean per 8h                         −0.0177%    −0.0195%    −0.0292%     |  +0.0055%
+Gate ANT (Dec 21 20:02 on only): wicks beyond its index are rare (0.010% of bars >0.5%); 1 event.
 
 ======================================================================
 3. VERDICT (plain)
 ======================================================================
 What the data supports:
-  • ANT perps on OKX and KuCoin wick beyond their own index far more often than the BTC controls.
-    On OKX, 0.45% of 1m bars go ≥0.5% beyond the index, against 0% for OKX BTC. On KuCoin it is
-    0.63% against 0.05%. So "ANT shows outsized wicks beyond its reference" is TRUE for this instrument.
-    Gate's ANT perp hugs its index much more tightly (0.01% of bars), so how big the wicks are depends on
-    the venue.
-  • In OKX's data, the mark price follows the last price closely (|last − mark| median 0.007%). On 20 of
-    the 35 OKX wicks ≥0.5%, the mark also went ≥0.5% beyond the index. So on OKX a last-price wick can
-    move the mark, and with it mark-based liquidations. "Liquidation uses the mark" does not protect
-    much there. On Gate (mark_type "index") the one big last-price wick did not move the mark at all
-    (mark excess −0.01%), so that wick could not liquidate anyone on a mark basis.
-  • Funding on OKX and KuCoin ANT was negative or zero in every 8h period. The perp traded below its
-    index, and shorts paid longs.
+  • ANT perps, WEEX included, have outsized wicks beyond the stock-based reference, far more than BTC.
+    WEEX ANT goes ≥0.5% beyond OKX's ANT index on 0.40% of 1m bars, against 0.005% for WEEX BTC beyond
+    its index. The owner is right that the wicks are large.
+  • Those wicks can liquidate positions on WEEX. WEEX liquidates on the mark price, but WEEX's mark moves
+    with its last price (median gap 0.006%). On 29 of the 30 WEEX wicks ≥0.5%, the mark also went ≥0.5%
+    beyond OKX's index. A mark-based rule gives no cushion against these moves on WEEX (or on OKX, 20 of 35).
+  • Funding on WEEX ANT was negative or zero in every 8h period (23 negative, 21 zero): the perp traded
+    below its index and shorts paid longs. OKX and KuCoin ANT show the same.
 
 What the data does NOT support:
-  • Wicks aimed at liquidation levels. Outsized wicks end inside the ESTIMATED liquidation bands no more
-    often than (a) bands shifted at random by 1–3% (OKX p=0.36, KuCoin p=0.24) or (b) any ordinary
-    bar's extreme (the all-bars base rate is 40% on OKX and 38% on KuCoin; wick events land in a band
-    37% of the time). With a tighter ±0.05% band, still nothing (p=0.27, 0.42). The one near-miss
-    (OKX top-0.2% wicks, p=0.056) is matched by a CONTROL "hit" (KuCoin BTC p=0.007; OKX BTC p=0.023 at
-    ±0.05%). With about 20 such tests run, one or two p<0.05 are expected by chance. Round numbers
-    (multiples of 5 USDT) show a weak lean (17–20% against ~9% by chance, p 0.085–0.18). That is not
-    significant and not a liquidation signature.
-  • Stop-run reversals specific to bands. After a ≥0.5% wick, price on average comes back from the
-    extreme whether or not it ended in a band. Band wicks are NOT more likely to snap back inside the
-    reference (OKX: 38% back inside within 60m for band wicks, 45% for the rest; KuCoin: 33% against 46%).
-  • A venue-specific push. 89% of OKX's ≥0.5% wicks also show on KuCoin (≥0.3% beyond KuCoin's own
-    index, same side, within ±2 min), against 3% at random minutes. The largest ones fall at session
-    edges of the listed stock (Dec 18 20:49/21:00/21:20 UTC around the Nasdaq close; Dec 21 and Dec 28
-    14:30 UTC, the Nasdaq open). Simultaneous moves on two unrelated venues at the stock's open and close
-    look like real price moves that run ahead of a blended, partly stale index, plus thin books. They do
-    not look like one venue pushing its price. Wicks retrace only partly (median 44–56% of the excess
-    within 5 min), and last stays 0.15–0.3% off the index afterward. A run-and-snap-back would look
-    more like the BTC controls (70% fully back within 5 min, albeit on much smaller wicks).
+  • WEEX pushing its price beyond the market. In the same minute, WEEX's ANT high/low never went more
+    than 0.13% beyond OKX's ANT high/low (p99 0.058%; zero bars >0.3%) over 21,120 minutes. That is
+    tighter than KuCoin against OKX (max 2.99%). Every one of WEEX's 30 big wicks also appeared on OKX
+    (30/30), and 28/30 appeared on KuCoin, against ~3% at random minutes. The largest fall at the Nasdaq
+    open and close (Dec 18 20:49/21:00 UTC, Dec 21 and Dec 28 14:30 UTC, Dec 24 14:31 UTC). These are the
+    market's wicks, priced the same on WEEX as elsewhere.
+  • Wicks aimed at liquidation levels. WEEX's big wicks end in an ESTIMATED liquidation band 46.7% of
+    the time, against 33.6% for randomly shifted bands. That gives p=0.075, short of significance. It
+    shrinks to nothing at a tighter ±0.05% band (13.3% against 12.9%, p=0.56). The all-bars base rate is
+    39.8%. The same minutes on OKX and KuCoin give p=0.36 and 0.24. The BTC controls throw up a stronger
+    "excess" (WEEX BTC p=0.001, KuCoin BTC p=0.007). So this test produces false positives on markets
+    nobody suspects, and a borderline ANT result is not evidence of targeting. Round numbers: no excess
+    on WEEX (p=0.53).
+  • Stop-run reversals at bands. Wicks that end in a band come back inside the reference no more often
+    than other wicks (WEEX: 36% against 44% within 60 min). Price retraces only part of the excess (median
+    46% within 5 min) and stays ~0.2% off the index. That looks like the index lagging a real move, not a
+    run-and-snap-back. BTC's small wicks more than fully retrace (167–177%).
 
 What this cannot tell you:
-  • Anything about WEEX itself. No WEEX data was reachable. If WEEX's ANTUSDT wicks look like OKX's and
-    KuCoin's at the same minutes, that points to the market. If WEEX alone wicks at minutes where the
-    other venues do not, that is what would need explaining. The cross-venue test in the script is built
-    to show exactly that once WEEX data is available.
-  • Who traded. Public bars cannot tell a deliberate push from a thin book being swept by ordinary flow.
+  • Who traded, or whether anyone intended anything. Public bars cannot tell a thin book swept by
+    ordinary flow from deliberate pushing. What they can show is that WEEX's price did not differ from
+    other venues' prices at those minutes.
   • Real liquidation levels. The bands are ESTIMATES (volume nodes + swing highs/lows × 10/20/50/100x,
-    isolated, maintenance margin 0.5%). They are dense: about 40% of all bars touch one at ±0.15%, which
-    makes this test weak, and the event samples are small (35–41 per venue).
-  • The listed stock minute by minute. No keyless 1m stock source was reachable, so "beyond the
-    reference" means beyond each venue's own index. In US hours that index is mostly stock reference
-    rates. Off hours it is largely other perps.
+    isolated, maintenance margin 0.5%). They are dense (about 40% of all bars touch one at ±0.15%), and
+    samples are small (30–41 events per venue).
+  • Why WEEX tracks OKX so tightly (arbitrage, a shared market maker, or prices derived from other venues).
+    Nor how WEEX's index/mark are computed: WEEX's index klines sit on its own last price, and WEEX says
+    the mark is "quoted from external sources", but no formula was published in what was read.
+  • The listed stock minute by minute (no keyless 1m stock source). In US hours the OKX index is mostly
+    stock reference rates; off hours it is largely other perps.
 
-Bottom line: the owner's observation of outsized wicks is real for this instrument. The claim that those
-wicks are aimed at liquidation levels is not supported on OKX, KuCoin or Gate: no excess over placebo,
-over ordinary bars, or over the controls. The wicks coincide across venues, which points to the market,
-not to one venue. WEEX itself is untested.
+Bottom line: WEEX ANTUSDT does wick hard, and those wicks do reach the mark price that liquidations use.
+But WEEX's price matched OKX and KuCoin minute for minute through every big wick. Wick endpoints show no
+reliable excess at estimated liquidation levels: not against placebo, not against ordinary bars, not against
+the controls. On public data, the claim that WEEX pushes its price to clear positions is NOT supported. The
+large wicks are the instrument's (a thinly traded, newly listed stock perp running ahead of a blended
+index), and they are shared across venues.
 
 ======================================================================
 4. DETAILS (script output: npx tsx scripts/ant-wicks.ts --cache <dir> --iters 2000)
 ======================================================================
+Market names: "X ANT" = X's last vs X's own index. "WEEX ANT vs OKX idx" = WEEX last vs OKX index.
+"... vs OKX last" = that venue's last vs OKX's last in the same minute. "(ctl)" = BTC control.
 Window 2026-12-14T00:00:00.000Z → 2026-12-28T16:00:00.000Z (bars with open time in it). Iterations for placebo: 2000.
-Markets loaded: OKX ANT [last vs OKX ANTHROPIC-USDT index, mark]; KuCoin ANT [last vs KuCoin .KANTUSDT index]; Gate ANT [last vs Gate index_ANT_USDT, mark]; OKX BTC (ctl) [last vs OKX BTC-USDT index, mark]; KuCoin BTC (ctl) [last vs KuCoin .KXBTUSDT index]
-Not available (fetch failed or host refused): weex-ant-last, weex-btc-last
+Markets loaded: OKX ANT [last vs OKX ANTHROPIC-USDT index, mark]; KuCoin ANT [last vs KuCoin .KANTUSDT index]; Gate ANT [last vs Gate index_ANT_USDT, mark]; WEEX ANT [last vs WEEX ANTUSDT index, mark]; WEEX ANT vs OKX idx [last vs OKX ANTHROPIC-USDT index (cross-venue), mark]; WEEX ANT vs OKX last [last vs OKX ANTHROPIC-USDT-SWAP last (cross-venue)]; KuCoin ANT vs OKX last [last vs OKX ANTHROPIC-USDT-SWAP last (cross-venue)]; WEEX BTC vs OKX last (ctl) [last vs OKX BTC-USDT-SWAP last (cross-venue)]; OKX BTC (ctl) [last vs OKX BTC-USDT index, mark]; KuCoin BTC (ctl) [last vs KuCoin .KXBTUSDT index]; WEEX BTC (ctl) [last vs WEEX BTCUSDT index, mark]
 
 TEST 1 — how far the last-price high/low goes beyond the reference high/low in the same bar
 wick = max(lastHigh/refHigh − 1, refLow/lastLow − 1); negative = inside the reference range.
 
 [1m bars]
-market / session               bars      p50      p90      p99      max    >0.3%    >0.5%    >1.0%    >2.0%
-OKX ANT / all                 21120   0.102%   0.186%   0.376%    2.06%   2.126%   0.450%   0.118%   0.005%
-   rth                         3420   0.128%   0.205%   0.352%    1.82%   2.105%   0.585%   0.351%   0.000%
-   ext                         5220   0.107%   0.176%   0.265%    2.06%   0.651%   0.211%   0.115%   0.019%
-   overnight                   4320   0.108%   0.170%   0.328%    1.25%   1.343%   0.370%   0.069%   0.000%
-   weekend                     4620   0.094%   0.233%   0.495%    1.33%   5.411%   0.952%   0.087%   0.000%
-   holiday                     3540   0.056%   0.156%   0.297%    0.61%   0.989%   0.113%   0.000%   0.000%
-KuCoin ANT / all              20294   0.111%   0.223%   0.443%    4.94%   3.292%   0.631%   0.069%   0.005%
-   rth                         3384   0.103%   0.238%   0.558%    1.84%   5.881%   2.039%   0.236%   0.000%
-   ext                         5083   0.087%   0.191%   0.309%    4.94%   1.180%   0.177%   0.098%   0.020%
-   overnight                   4152   0.104%   0.215%   0.331%    0.80%   1.493%   0.241%   0.000%   0.000%
-   weekend                     4385   0.124%   0.237%   0.488%    1.08%   5.336%   0.912%   0.023%   0.000%
-   holiday                     3290   0.137%   0.254%   0.351%    0.44%   3.435%   0.000%   0.000%   0.000%
-Gate ANT / all                 9838   0.036%   0.074%   0.122%    1.10%   0.061%   0.010%   0.010%   0.000%
-   rth                         1138   0.053%   0.097%   0.194%    0.38%   0.351%   0.000%   0.000%   0.000%
-   ext                         2040   0.046%   0.077%   0.112%    0.21%   0.000%   0.000%   0.000%   0.000%
-   overnight                   1680   0.049%   0.095%   0.130%    1.10%   0.060%   0.060%   0.060%   0.000%
-   weekend                     1440   0.029%   0.049%   0.079%    0.19%   0.000%   0.000%   0.000%   0.000%
-   holiday                     3540   0.029%   0.050%   0.084%    0.30%   0.028%   0.000%   0.000%   0.000%
-OKX BTC (ctl) / all           21120   0.049%   0.061%   0.092%    0.30%   0.009%   0.000%   0.000%   0.000%
-   rth                         3420   0.047%   0.060%   0.091%    0.18%   0.000%   0.000%   0.000%   0.000%
-   ext                         5220   0.049%   0.062%   0.093%    0.22%   0.000%   0.000%   0.000%   0.000%
-   overnight                   4320   0.050%   0.062%   0.090%    0.30%   0.023%   0.000%   0.000%   0.000%
-   weekend                     4620   0.050%   0.060%   0.086%    0.30%   0.022%   0.000%   0.000%   0.000%
-   holiday                     3540   0.051%   0.061%   0.100%    0.29%   0.000%   0.000%   0.000%   0.000%
-KuCoin BTC (ctl) / all        21089   0.048%   0.096%   0.211%    0.67%   0.436%   0.047%   0.000%   0.000%
-   rth                         3420   0.044%   0.127%   0.300%    0.55%   1.053%   0.029%   0.000%   0.000%
-   ext                         5220   0.053%   0.103%   0.285%    0.67%   0.900%   0.134%   0.000%   0.000%
-   overnight                   4320   0.049%   0.092%   0.131%    0.39%   0.023%   0.000%   0.000%   0.000%
-   weekend                     4610   0.052%   0.104%   0.178%    0.64%   0.152%   0.043%   0.000%   0.000%
-   holiday                     3519   0.028%   0.080%   0.132%    0.37%   0.028%   0.000%   0.000%   0.000%
+market / session                     bars      p50      p90      p99      max    >0.3%    >0.5%    >1.0%    >2.0%
+OKX ANT / all                       21120   0.102%   0.186%   0.376%    2.06%   2.126%   0.450%   0.118%   0.005%
+   rth                               3420   0.128%   0.205%   0.352%    1.82%   2.105%   0.585%   0.351%   0.000%
+   ext                               5220   0.107%   0.176%   0.265%    2.06%   0.651%   0.211%   0.115%   0.019%
+   overnight                         4320   0.108%   0.170%   0.328%    1.25%   1.343%   0.370%   0.069%   0.000%
+   weekend                           4620   0.094%   0.233%   0.495%    1.33%   5.411%   0.952%   0.087%   0.000%
+   holiday                           3540   0.056%   0.156%   0.297%    0.61%   0.989%   0.113%   0.000%   0.000%
+KuCoin ANT / all                    20294   0.111%   0.223%   0.443%    4.94%   3.292%   0.631%   0.069%   0.005%
+   rth                               3384   0.103%   0.238%   0.558%    1.84%   5.881%   2.039%   0.236%   0.000%
+   ext                               5083   0.087%   0.191%   0.309%    4.94%   1.180%   0.177%   0.098%   0.020%
+   overnight                         4152   0.104%   0.215%   0.331%    0.80%   1.493%   0.241%   0.000%   0.000%
+   weekend                           4385   0.124%   0.237%   0.488%    1.08%   5.336%   0.912%   0.023%   0.000%
+   holiday                           3290   0.137%   0.254%   0.351%    0.44%   3.435%   0.000%   0.000%   0.000%
+Gate ANT / all                       9838   0.036%   0.074%   0.122%    1.10%   0.061%   0.010%   0.010%   0.000%
+   rth                               1138   0.053%   0.097%   0.194%    0.38%   0.351%   0.000%   0.000%   0.000%
+   ext                               2040   0.046%   0.077%   0.112%    0.21%   0.000%   0.000%   0.000%   0.000%
+   overnight                         1680   0.049%   0.095%   0.130%    1.10%   0.060%   0.060%   0.060%   0.000%
+   weekend                           1440   0.029%   0.049%   0.079%    0.19%   0.000%   0.000%   0.000%   0.000%
+   holiday                           3540   0.029%   0.050%   0.084%    0.30%   0.028%   0.000%   0.000%   0.000%
+WEEX ANT / all                      21120   0.013%   0.025%   0.045%    0.42%   0.005%   0.000%   0.000%   0.000%
+   rth                               3420   0.014%   0.033%   0.071%    0.42%   0.029%   0.000%   0.000%   0.000%
+   ext                               5220   0.013%   0.024%   0.044%    0.14%   0.000%   0.000%   0.000%   0.000%
+   overnight                         4320   0.008%   0.022%   0.032%    0.29%   0.000%   0.000%   0.000%   0.000%
+   weekend                           4620   0.007%   0.019%   0.026%    0.10%   0.000%   0.000%   0.000%   0.000%
+   holiday                           3540   0.019%   0.025%   0.038%    0.05%   0.000%   0.000%   0.000%   0.000%
+WEEX ANT vs OKX idx / all           21120   0.103%   0.180%   0.370%    1.90%   1.809%   0.398%   0.090%   0.000%
+   rth                               3420   0.127%   0.191%   0.333%    1.45%   1.520%   0.526%   0.292%   0.000%
+   ext                               5220   0.108%   0.171%   0.260%    1.90%   0.498%   0.134%   0.077%   0.000%
+   overnight                         4320   0.111%   0.168%   0.307%    1.08%   1.134%   0.347%   0.023%   0.000%
+   weekend                           4620   0.091%   0.226%   0.482%    1.28%   4.978%   0.887%   0.087%   0.000%
+   holiday                           3540   0.052%   0.145%   0.281%    0.57%   0.706%   0.085%   0.000%   0.000%
+WEEX ANT vs OKX last / all          21120   0.013%   0.032%   0.058%    0.13%   0.000%   0.000%   0.000%   0.000%
+   rth                               3420   0.008%   0.034%   0.058%    0.12%   0.000%   0.000%   0.000%   0.000%
+   ext                               5220   0.013%   0.032%   0.057%    0.13%   0.000%   0.000%   0.000%   0.000%
+   overnight                         4320   0.013%   0.029%   0.045%    0.07%   0.000%   0.000%   0.000%   0.000%
+   weekend                           4620   0.013%   0.038%   0.060%    0.13%   0.000%   0.000%   0.000%   0.000%
+   holiday                           3540   0.013%   0.038%   0.057%    0.12%   0.000%   0.000%   0.000%   0.000%
+KuCoin ANT vs OKX last / all        20294   0.052%   0.138%   0.308%    2.99%   1.173%   0.064%   0.015%   0.005%
+   rth                               3384   0.021%   0.138%   0.447%    1.74%   3.960%   0.355%   0.059%   0.000%
+   ext                               5083   0.034%   0.110%   0.181%    2.99%   0.020%   0.020%   0.020%   0.020%
+   overnight                         4152   0.038%   0.125%   0.186%    0.32%   0.024%   0.000%   0.000%   0.000%
+   weekend                           4385   0.063%   0.127%   0.162%    0.23%   0.000%   0.000%   0.000%   0.000%
+   holiday                           3290   0.107%   0.191%   0.325%    0.46%   3.100%   0.000%   0.000%   0.000%
+WEEX BTC vs OKX last (ctl) / all    21120   0.005%   0.013%   0.023%    0.26%   0.000%   0.000%   0.000%   0.000%
+   rth                               3420   0.004%   0.013%   0.022%    0.06%   0.000%   0.000%   0.000%   0.000%
+   ext                               5220   0.005%   0.014%   0.025%    0.26%   0.000%   0.000%   0.000%   0.000%
+   overnight                         4320   0.005%   0.013%   0.021%    0.06%   0.000%   0.000%   0.000%   0.000%
+   weekend                           4620   0.004%   0.012%   0.021%    0.08%   0.000%   0.000%   0.000%   0.000%
+   holiday                           3540   0.006%   0.014%   0.024%    0.19%   0.000%   0.000%   0.000%   0.000%
+OKX BTC (ctl) / all                 21120   0.049%   0.061%   0.092%    0.30%   0.009%   0.000%   0.000%   0.000%
+   rth                               3420   0.047%   0.060%   0.091%    0.18%   0.000%   0.000%   0.000%   0.000%
+   ext                               5220   0.049%   0.062%   0.093%    0.22%   0.000%   0.000%   0.000%   0.000%
+   overnight                         4320   0.050%   0.062%   0.090%    0.30%   0.023%   0.000%   0.000%   0.000%
+   weekend                           4620   0.050%   0.060%   0.086%    0.30%   0.022%   0.000%   0.000%   0.000%
+   holiday                           3540   0.051%   0.061%   0.100%    0.29%   0.000%   0.000%   0.000%   0.000%
+KuCoin BTC (ctl) / all              21089   0.048%   0.096%   0.211%    0.67%   0.436%   0.047%   0.000%   0.000%
+   rth                               3420   0.044%   0.127%   0.300%    0.55%   1.053%   0.029%   0.000%   0.000%
+   ext                               5220   0.053%   0.103%   0.285%    0.67%   0.900%   0.134%   0.000%   0.000%
+   overnight                         4320   0.049%   0.092%   0.131%    0.39%   0.023%   0.000%   0.000%   0.000%
+   weekend                           4610   0.052%   0.104%   0.178%    0.64%   0.152%   0.043%   0.000%   0.000%
+   holiday                           3519   0.028%   0.080%   0.132%    0.37%   0.028%   0.000%   0.000%   0.000%
+WEEX BTC (ctl) / all                21120   0.050%   0.062%   0.084%    0.51%   0.019%   0.005%   0.000%   0.000%
+   rth                               3420   0.047%   0.061%   0.085%    0.32%   0.029%   0.000%   0.000%   0.000%
+   ext                               5220   0.048%   0.061%   0.086%    0.33%   0.019%   0.000%   0.000%   0.000%
+   overnight                         4320   0.050%   0.061%   0.084%    0.24%   0.000%   0.000%   0.000%   0.000%
+   weekend                           4620   0.050%   0.063%   0.087%    0.26%   0.000%   0.000%   0.000%   0.000%
+   holiday                           3540   0.052%   0.063%   0.078%    0.51%   0.056%   0.028%   0.000%   0.000%
 
 [5m bars]
-market / session               bars      p50      p90      p99      max    >0.3%    >0.5%    >1.0%    >2.0%
-OKX ANT / all                  4224   0.116%   0.209%   0.475%    1.98%   3.456%   0.852%   0.213%   0.000%
-   rth                          684   0.139%   0.223%   0.538%    1.82%   3.947%   1.170%   0.585%   0.000%
-   ext                         1044   0.121%   0.189%   0.324%    1.98%   1.437%   0.479%   0.192%   0.000%
-   overnight                    864   0.118%   0.181%   0.374%    1.09%   2.083%   0.694%   0.231%   0.000%
-   weekend                      924   0.115%   0.268%   0.555%    1.21%   8.117%   1.623%   0.108%   0.000%
-   holiday                      708   0.074%   0.182%   0.318%    0.56%   1.554%   0.282%   0.000%   0.000%
-KuCoin ANT / all               3740   0.126%   0.241%   0.487%    4.94%   4.706%   0.963%   0.160%   0.027%
-   rth                          652   0.107%   0.235%   0.539%    1.80%   6.748%   1.994%   0.613%   0.000%
-   ext                          944   0.099%   0.200%   0.322%    4.94%   1.695%   0.424%   0.212%   0.106%
-   overnight                    757   0.112%   0.219%   0.395%    0.75%   2.114%   0.528%   0.000%   0.000%
-   weekend                      781   0.150%   0.268%   0.551%    0.97%   8.323%   1.921%   0.000%   0.000%
-   holiday                      606   0.160%   0.273%   0.375%    0.44%   5.776%   0.000%   0.000%   0.000%
-Gate ANT / all                 1967   0.042%   0.081%   0.140%    1.10%   0.102%   0.051%   0.051%   0.000%
-   rth                          227   0.055%   0.107%   0.217%    0.34%   0.441%   0.000%   0.000%   0.000%
-   ext                          408   0.052%   0.083%   0.119%    0.21%   0.000%   0.000%   0.000%   0.000%
-   overnight                    336   0.053%   0.099%   0.140%    1.10%   0.298%   0.298%   0.298%   0.000%
-   weekend                      288   0.034%   0.057%   0.116%    0.19%   0.000%   0.000%   0.000%   0.000%
-   holiday                      708   0.034%   0.060%   0.100%    0.17%   0.000%   0.000%   0.000%   0.000%
-OKX BTC (ctl) / all            4224   0.051%   0.069%   0.128%    0.30%   0.024%   0.000%   0.000%   0.000%
-   rth                          684   0.048%   0.071%   0.105%    0.18%   0.000%   0.000%   0.000%   0.000%
-   ext                         1044   0.050%   0.069%   0.128%    0.22%   0.000%   0.000%   0.000%   0.000%
-   overnight                    864   0.052%   0.066%   0.117%    0.17%   0.000%   0.000%   0.000%   0.000%
-   weekend                      924   0.051%   0.067%   0.124%    0.30%   0.108%   0.000%   0.000%   0.000%
-   holiday                      708   0.053%   0.069%   0.135%    0.29%   0.000%   0.000%   0.000%   0.000%
-KuCoin BTC (ctl) / all         4193   0.051%   0.104%   0.251%    0.62%   0.572%   0.072%   0.000%   0.000%
-   rth                          684   0.047%   0.145%   0.298%    0.55%   1.023%   0.146%   0.000%   0.000%
-   ext                         1044   0.056%   0.109%   0.294%    0.62%   1.054%   0.096%   0.000%   0.000%
-   overnight                    864   0.050%   0.096%   0.153%    0.35%   0.116%   0.000%   0.000%   0.000%
-   weekend                      914   0.054%   0.111%   0.204%    0.53%   0.438%   0.109%   0.000%   0.000%
-   holiday                      687   0.034%   0.085%   0.162%    0.37%   0.146%   0.000%   0.000%   0.000%
+market / session                     bars      p50      p90      p99      max    >0.3%    >0.5%    >1.0%    >2.0%
+OKX ANT / all                        4224   0.116%   0.209%   0.475%    1.98%   3.456%   0.852%   0.213%   0.000%
+   rth                                684   0.139%   0.223%   0.538%    1.82%   3.947%   1.170%   0.585%   0.000%
+   ext                               1044   0.121%   0.189%   0.324%    1.98%   1.437%   0.479%   0.192%   0.000%
+   overnight                          864   0.118%   0.181%   0.374%    1.09%   2.083%   0.694%   0.231%   0.000%
+   weekend                            924   0.115%   0.268%   0.555%    1.21%   8.117%   1.623%   0.108%   0.000%
+   holiday                            708   0.074%   0.182%   0.318%    0.56%   1.554%   0.282%   0.000%   0.000%
+KuCoin ANT / all                     3740   0.126%   0.241%   0.487%    4.94%   4.706%   0.963%   0.160%   0.027%
+   rth                                652   0.107%   0.235%   0.539%    1.80%   6.748%   1.994%   0.613%   0.000%
+   ext                                944   0.099%   0.200%   0.322%    4.94%   1.695%   0.424%   0.212%   0.106%
+   overnight                          757   0.112%   0.219%   0.395%    0.75%   2.114%   0.528%   0.000%   0.000%
+   weekend                            781   0.150%   0.268%   0.551%    0.97%   8.323%   1.921%   0.000%   0.000%
+   holiday                            606   0.160%   0.273%   0.375%    0.44%   5.776%   0.000%   0.000%   0.000%
+Gate ANT / all                       1967   0.042%   0.081%   0.140%    1.10%   0.102%   0.051%   0.051%   0.000%
+   rth                                227   0.055%   0.107%   0.217%    0.34%   0.441%   0.000%   0.000%   0.000%
+   ext                                408   0.052%   0.083%   0.119%    0.21%   0.000%   0.000%   0.000%   0.000%
+   overnight                          336   0.053%   0.099%   0.140%    1.10%   0.298%   0.298%   0.298%   0.000%
+   weekend                            288   0.034%   0.057%   0.116%    0.19%   0.000%   0.000%   0.000%   0.000%
+   holiday                            708   0.034%   0.060%   0.100%    0.17%   0.000%   0.000%   0.000%   0.000%
+WEEX ANT / all                       4224   0.013%   0.025%   0.053%    0.42%   0.024%   0.000%   0.000%   0.000%
+   rth                                684   0.015%   0.037%   0.110%    0.42%   0.146%   0.000%   0.000%   0.000%
+   ext                               1044   0.013%   0.026%   0.050%    0.14%   0.000%   0.000%   0.000%   0.000%
+   overnight                          864   0.009%   0.022%   0.033%    0.29%   0.000%   0.000%   0.000%   0.000%
+   weekend                            924   0.007%   0.020%   0.034%    0.10%   0.000%   0.000%   0.000%   0.000%
+   holiday                            708   0.019%   0.025%   0.032%    0.04%   0.000%   0.000%   0.000%   0.000%
+WEEX ANT vs OKX idx / all            4224   0.116%   0.197%   0.449%    1.32%   2.770%   0.734%   0.118%   0.000%
+   rth                                684   0.135%   0.201%   0.506%    1.32%   2.778%   1.170%   0.439%   0.000%
+   ext                               1044   0.119%   0.182%   0.282%    1.27%   0.862%   0.287%   0.096%   0.000%
+   overnight                          864   0.122%   0.177%   0.352%    0.97%   1.736%   0.694%   0.000%   0.000%
+   weekend                            924   0.112%   0.259%   0.514%    1.17%   7.143%   1.299%   0.108%   0.000%
+   holiday                            708   0.069%   0.172%   0.289%    0.55%   1.130%   0.282%   0.000%   0.000%
+WEEX ANT vs OKX last / all           4224   0.013%   0.032%   0.058%    0.13%   0.000%   0.000%   0.000%   0.000%
+   rth                                684   0.008%   0.033%   0.058%    0.10%   0.000%   0.000%   0.000%   0.000%
+   ext                               1044   0.008%   0.029%   0.056%    0.13%   0.000%   0.000%   0.000%   0.000%
+   overnight                          864   0.013%   0.029%   0.045%    0.06%   0.000%   0.000%   0.000%   0.000%
+   weekend                            924   0.013%   0.038%   0.066%    0.09%   0.000%   0.000%   0.000%   0.000%
+   holiday                            708   0.013%   0.038%   0.057%    0.12%   0.000%   0.000%   0.000%   0.000%
+KuCoin ANT vs OKX last / all         3740   0.052%   0.138%   0.317%    2.99%   1.310%   0.134%   0.080%   0.027%
+   rth                                652   0.019%   0.131%   0.432%    1.70%   4.448%   0.613%   0.307%   0.000%
+   ext                                944   0.031%   0.100%   0.178%    2.99%   0.106%   0.106%   0.106%   0.106%
+   overnight                          757   0.038%   0.124%   0.177%    0.32%   0.132%   0.000%   0.000%   0.000%
+   weekend                            781   0.068%   0.129%   0.161%    0.22%   0.000%   0.000%   0.000%   0.000%
+   holiday                            606   0.108%   0.188%   0.352%    0.46%   2.970%   0.000%   0.000%   0.000%
+WEEX BTC vs OKX last (ctl) / all     4224   0.004%   0.014%   0.026%    0.19%   0.000%   0.000%   0.000%   0.000%
+   rth                                684   0.004%   0.014%   0.031%    0.06%   0.000%   0.000%   0.000%   0.000%
+   ext                               1044   0.005%   0.014%   0.026%    0.06%   0.000%   0.000%   0.000%   0.000%
+   overnight                          864   0.005%   0.013%   0.026%    0.06%   0.000%   0.000%   0.000%   0.000%
+   weekend                            924   0.004%   0.012%   0.021%    0.08%   0.000%   0.000%   0.000%   0.000%
+   holiday                            708   0.005%   0.014%   0.026%    0.19%   0.000%   0.000%   0.000%   0.000%
+OKX BTC (ctl) / all                  4224   0.051%   0.069%   0.128%    0.30%   0.024%   0.000%   0.000%   0.000%
+   rth                                684   0.048%   0.071%   0.105%    0.18%   0.000%   0.000%   0.000%   0.000%
+   ext                               1044   0.050%   0.069%   0.128%    0.22%   0.000%   0.000%   0.000%   0.000%
+   overnight                          864   0.052%   0.066%   0.117%    0.17%   0.000%   0.000%   0.000%   0.000%
+   weekend                            924   0.051%   0.067%   0.124%    0.30%   0.108%   0.000%   0.000%   0.000%
+   holiday                            708   0.053%   0.069%   0.135%    0.29%   0.000%   0.000%   0.000%   0.000%
+KuCoin BTC (ctl) / all               4193   0.051%   0.104%   0.251%    0.62%   0.572%   0.072%   0.000%   0.000%
+   rth                                684   0.047%   0.145%   0.298%    0.55%   1.023%   0.146%   0.000%   0.000%
+   ext                               1044   0.056%   0.109%   0.294%    0.62%   1.054%   0.096%   0.000%   0.000%
+   overnight                          864   0.050%   0.096%   0.153%    0.35%   0.116%   0.000%   0.000%   0.000%
+   weekend                            914   0.054%   0.111%   0.204%    0.53%   0.438%   0.109%   0.000%   0.000%
+   holiday                            687   0.034%   0.085%   0.162%    0.37%   0.146%   0.000%   0.000%   0.000%
+WEEX BTC (ctl) / all                 4224   0.051%   0.066%   0.113%    0.51%   0.024%   0.024%   0.000%   0.000%
+   rth                                684   0.049%   0.066%   0.097%    0.15%   0.000%   0.000%   0.000%   0.000%
+   ext                               1044   0.050%   0.065%   0.113%    0.19%   0.000%   0.000%   0.000%   0.000%
+   overnight                          864   0.052%   0.065%   0.102%    0.23%   0.000%   0.000%   0.000%   0.000%
+   weekend                            924   0.052%   0.066%   0.114%    0.26%   0.000%   0.000%   0.000%   0.000%
+   holiday                            708   0.054%   0.066%   0.113%    0.51%   0.141%   0.141%   0.000%   0.000%
 
 Largest 1m wicks beyond the reference (ANT markets; UTC; mark excess = mark beyond the same index edge, if mark is cached)
-  OKX ANT     2026-12-18T21:00 ext       down wick  2.06%  last 151.05  ref 154.158  mark excess 1.81%
-  OKX ANT     2026-12-18T21:20 ext       up   wick  1.98%  last 161.1  ref 157.979  mark excess 0.90%
-  OKX ANT     2026-12-14T19:39 rth       up   wick  1.82%  last 132.39  ref 130.029  mark excess 0.09%
-  OKX ANT     2026-12-24T14:31 rth       up   wick  1.57%  last 161.95  ref 159.446  mark excess 0.30%
-  OKX ANT     2026-12-18T20:49 rth       down wick  1.49%  last 146.09  ref 148.267  mark excess 0.38%
-  OKX ANT     2026-12-21T14:30 rth       down wick  1.48%  last 147.2  ref 149.38  mark excess 1.24%
-  OKX ANT     2026-12-28T14:30 rth       down wick  1.37%  last 153.89  ref 156.002  mark excess 1.17%
-  OKX ANT     2026-12-20T23:07 weekend   up   wick  1.33%  last 152.89  ref 150.887  mark excess 1.16%
-  KuCoin ANT  2026-12-18T21:20 ext       up   wick  4.94%  last 165.919  ref 158.107
-  KuCoin ANT  2026-12-24T16:27 rth       down wick  1.84%  last 157.532  ref 160.438
-  KuCoin ANT  2026-12-21T16:15 rth       down wick  1.78%  last 137.194  ref 139.633
-  KuCoin ANT  2026-12-18T21:00 ext       down wick  1.60%  last 151.251  ref 153.677
-  KuCoin ANT  2026-12-18T20:49 rth       down wick  1.48%  last 146.172  ref 148.33
-  KuCoin ANT  2026-12-14T19:39 rth       up   wick  1.23%  last 131.637  ref 130.032
-  KuCoin ANT  2026-12-14T21:02 ext       up   wick  1.16%  last 124.736  ref 123.301
-  KuCoin ANT  2026-12-20T23:07 weekend   up   wick  1.08%  last 152.55  ref 150.915
-  Gate ANT    2026-12-24T07:49 overnight up   wick  1.10%  last 158.8  ref 157.075  mark excess -0.01%
+  OKX ANT             2026-12-18T21:00 ext       down wick  2.06%  last 151.05  ref 154.158  mark excess 1.81%
+  OKX ANT             2026-12-18T21:20 ext       up   wick  1.98%  last 161.1  ref 157.979  mark excess 0.90%
+  OKX ANT             2026-12-14T19:39 rth       up   wick  1.82%  last 132.39  ref 130.029  mark excess 0.09%
+  OKX ANT             2026-12-24T14:31 rth       up   wick  1.57%  last 161.95  ref 159.446  mark excess 0.30%
+  OKX ANT             2026-12-18T20:49 rth       down wick  1.49%  last 146.09  ref 148.267  mark excess 0.38%
+  OKX ANT             2026-12-21T14:30 rth       down wick  1.48%  last 147.2  ref 149.38  mark excess 1.24%
+  OKX ANT             2026-12-28T14:30 rth       down wick  1.37%  last 153.89  ref 156.002  mark excess 1.17%
+  OKX ANT             2026-12-20T23:07 weekend   up   wick  1.33%  last 152.89  ref 150.887  mark excess 1.16%
+  KuCoin ANT          2026-12-18T21:20 ext       up   wick  4.94%  last 165.919  ref 158.107
+  KuCoin ANT          2026-12-24T16:27 rth       down wick  1.84%  last 157.532  ref 160.438
+  KuCoin ANT          2026-12-21T16:15 rth       down wick  1.78%  last 137.194  ref 139.633
+  KuCoin ANT          2026-12-18T21:00 ext       down wick  1.60%  last 151.251  ref 153.677
+  KuCoin ANT          2026-12-18T20:49 rth       down wick  1.48%  last 146.172  ref 148.33
+  KuCoin ANT          2026-12-14T19:39 rth       up   wick  1.23%  last 131.637  ref 130.032
+  KuCoin ANT          2026-12-14T21:02 ext       up   wick  1.16%  last 124.736  ref 123.301
+  KuCoin ANT          2026-12-20T23:07 weekend   up   wick  1.08%  last 152.55  ref 150.915
+  Gate ANT            2026-12-24T07:49 overnight up   wick  1.10%  last 158.8  ref 157.075  mark excess -0.01%
+  WEEX ANT vs OKX idx 2026-12-18T21:00 ext       down wick  1.90%  last 151.28  ref 154.158  mark excess 1.92%
+  WEEX ANT vs OKX idx 2026-12-18T20:49 rth       down wick  1.45%  last 146.15  ref 148.267  mark excess 1.03%
+  WEEX ANT vs OKX idx 2026-12-21T14:30 rth       down wick  1.33%  last 147.42  ref 149.38  mark excess 1.32%
+  WEEX ANT vs OKX idx 2026-12-14T19:39 rth       up   wick  1.32%  last 131.75  ref 130.029  mark excess 1.00%
+  WEEX ANT vs OKX idx 2026-12-28T14:30 rth       down wick  1.31%  last 153.99  ref 156.002  mark excess 1.29%
+  WEEX ANT vs OKX idx 2026-12-20T23:07 weekend   up   wick  1.28%  last 152.82  ref 150.887  mark excess 1.25%
+  WEEX ANT vs OKX idx 2026-12-19T01:41 overnight up   wick  1.08%  last 155.71  ref 154.049  mark excess 0.98%
+  WEEX ANT vs OKX idx 2026-12-24T14:31 rth       up   wick  1.02%  last 161.07  ref 159.446  mark excess 0.96%
+  KuCoin ANT vs OKX last 2026-12-18T21:20 ext       up   wick  2.99%  last 165.919  ref 161.1
+  KuCoin ANT vs OKX last 2026-12-24T16:27 rth       down wick  1.74%  last 157.532  ref 160.27
+  KuCoin ANT vs OKX last 2026-12-21T16:15 rth       down wick  1.70%  last 137.194  ref 139.52
+  KuCoin ANT vs OKX last 2026-12-23T17:04 rth       down wick  0.67%  last 149.83  ref 150.83
+  KuCoin ANT vs OKX last 2026-12-23T17:50 rth       down wick  0.58%  last 151.596  ref 152.48
+  KuCoin ANT vs OKX last 2026-12-23T19:31 rth       down wick  0.53%  last 151.3  ref 152.1
+  KuCoin ANT vs OKX last 2026-12-23T19:53 rth       down wick  0.52%  last 151.674  ref 152.47
+  KuCoin ANT vs OKX last 2026-12-18T20:54 rth       up   wick  0.52%  last 152.664  ref 151.87
 
 Cross-venue coincidence: share of one venue's ≥0.5% wick events where another ANT venue also wicked ≥0.3% beyond its own index,
 same side, within ±2 minutes (a venue-specific push should mostly NOT show up elsewhere). Random = same test at random minutes.
-  OKX ANT     events seen on KuCoin ANT : 31/35 (89%)  random minutes 3.0%
-  OKX ANT     events seen on Gate ANT   : 2/10 (20%)  random minutes 0.0%
-  KuCoin ANT  events seen on OKX ANT    : 26/41 (63%)  random minutes 2.5%
-  KuCoin ANT  events seen on Gate ANT   : 1/20 (5%)  random minutes 0.1%
-  Gate ANT    events seen on OKX ANT    : 1/1 (100%)  random minutes 1.4%
-  Gate ANT    events seen on KuCoin ANT : 1/1 (100%)  random minutes 4.4%
+  OKX ANT             events seen on KuCoin ANT         : 31/35 (89%)  random minutes 3.0%
+  OKX ANT             events seen on Gate ANT           : 2/10 (20%)  random minutes 0.0%
+  OKX ANT             events seen on WEEX ANT vs OKX idx: 32/35 (91%)  random minutes 1.6%
+  KuCoin ANT          events seen on OKX ANT            : 26/41 (63%)  random minutes 2.4%
+  KuCoin ANT          events seen on Gate ANT           : 1/20 (5%)  random minutes 0.1%
+  KuCoin ANT          events seen on WEEX ANT vs OKX idx: 24/41 (59%)  random minutes 2.3%
+  Gate ANT            events seen on OKX ANT            : 1/1 (100%)  random minutes 1.6%
+  Gate ANT            events seen on KuCoin ANT         : 1/1 (100%)  random minutes 3.7%
+  Gate ANT            events seen on WEEX ANT vs OKX idx: 1/1 (100%)  random minutes 1.0%
+  WEEX ANT vs OKX idx events seen on OKX ANT            : 30/30 (100%)  random minutes 2.7%
+  WEEX ANT vs OKX idx events seen on KuCoin ANT         : 28/30 (93%)  random minutes 3.2%
+  WEEX ANT vs OKX idx events seen on Gate ANT           : 2/9 (22%)  random minutes 0.1%
 
 
 TEST 2 — snap-back after a 1m wick ≥ 0.5% beyond the reference (events deduped within 5 min)
@@ -283,49 +380,100 @@ prem after = |last − ref| close-to-close k minutes later.
 OKX ANT, events ≥0.5%: n=35  (sessions: rth 11, ext 5, overnight 4, weekend 14, holiday 1)
   k= 1m  retraced median   44% (≥100%: 23%)  pullback median 0.359% vs random 0.032%  prem after median 0.237%
   k= 5m  retraced median   56% (≥100%: 29%)  pullback median 0.413% vs random 0.032%  prem after median 0.155%
-  k=15m  retraced median   64% (≥100%: 29%)  pullback median 0.460% vs random 0.043%  prem after median 0.125%
+  k=15m  retraced median   64% (≥100%: 29%)  pullback median 0.460% vs random 0.032%  prem after median 0.125%
 
 OKX ANT, events top 0.2% (≥0.694%): n=18  (sessions: rth 8, ext 3, overnight 3, weekend 4, holiday 0)
-  k= 1m  retraced median   44% (≥100%: 33%)  pullback median 0.582% vs random 0.033%  prem after median 0.172%
-  k= 5m  retraced median   56% (≥100%: 33%)  pullback median 0.673% vs random 0.034%  prem after median 0.148%
-  k=15m  retraced median   58% (≥100%: 22%)  pullback median 0.534% vs random 0.032%  prem after median 0.130%
+  k= 1m  retraced median   44% (≥100%: 33%)  pullback median 0.582% vs random 0.031%  prem after median 0.172%
+  k= 5m  retraced median   56% (≥100%: 33%)  pullback median 0.673% vs random 0.032%  prem after median 0.148%
+  k=15m  retraced median   58% (≥100%: 22%)  pullback median 0.534% vs random 0.031%  prem after median 0.130%
 
 KuCoin ANT, events ≥0.5%: n=41  (sessions: rth 20, ext 4, overnight 4, weekend 13, holiday 0)
-  k= 1m  retraced median   31% (≥100%: 10%)  pullback median 0.178% vs random 0.027%  prem after median 0.391%
-  k= 5m  retraced median   44% (≥100%: 13%)  pullback median 0.246% vs random 0.032%  prem after median 0.309%
-  k=15m  retraced median   53% (≥100%: 20%)  pullback median 0.317% vs random 0.025%  prem after median 0.210%
+  k= 1m  retraced median   31% (≥100%: 10%)  pullback median 0.178% vs random 0.028%  prem after median 0.391%
+  k= 5m  retraced median   44% (≥100%: 13%)  pullback median 0.246% vs random 0.027%  prem after median 0.309%
+  k=15m  retraced median   53% (≥100%: 20%)  pullback median 0.317% vs random 0.028%  prem after median 0.210%
 
 KuCoin ANT, events top 0.2% (≥0.606%): n=19  (sessions: rth 7, ext 4, overnight 3, weekend 5, holiday 0)
-  k= 1m  retraced median   55% (≥100%: 16%)  pullback median 0.382% vs random 0.025%  prem after median 0.276%
-  k= 5m  retraced median   52% (≥100%: 21%)  pullback median 0.408% vs random 0.029%  prem after median 0.248%
-  k=15m  retraced median   59% (≥100%: 26%)  pullback median 0.618% vs random 0.026%  prem after median 0.116%
+  k= 1m  retraced median   55% (≥100%: 16%)  pullback median 0.382% vs random 0.030%  prem after median 0.276%
+  k= 5m  retraced median   52% (≥100%: 21%)  pullback median 0.408% vs random 0.030%  prem after median 0.248%
+  k=15m  retraced median   59% (≥100%: 26%)  pullback median 0.618% vs random 0.033%  prem after median 0.116%
 
 Gate ANT, events ≥0.5%: n=1  (sessions: rth 0, ext 0, overnight 1, weekend 0, holiday 0)
   k= 1m  retraced median  119% (≥100%: 100%)  pullback median 1.297% vs random 0.019%  prem after median 0.063%
   k= 5m  retraced median  146% (≥100%: 100%)  pullback median 1.587% vs random 0.019%  prem after median 0.090%
-  k=15m  retraced median  186% (≥100%: 100%)  pullback median 2.015% vs random 0.019%  prem after median 0.083%
+  k=15m  retraced median  186% (≥100%: 100%)  pullback median 2.015% vs random 0.021%  prem after median 0.083%
 
 Gate ANT, events top 0.2% (≥0.191%): n=15  (sessions: rth 9, ext 2, overnight 3, weekend 0, holiday 1)
   k= 1m  retraced median  150% (≥100%: 67%)  pullback median 0.527% vs random 0.019%  prem after median 0.055%
-  k= 5m  retraced median  212% (≥100%: 73%)  pullback median 0.495% vs random 0.019%  prem after median 0.056%
+  k= 5m  retraced median  212% (≥100%: 73%)  pullback median 0.495% vs random 0.025%  prem after median 0.056%
   k=15m  retraced median  163% (≥100%: 73%)  pullback median 0.501% vs random 0.019%  prem after median 0.065%
+
+WEEX ANT, events ≥0.5%: n=0
+
+WEEX ANT, events top 0.2% (≥0.073%): n=37  (sessions: rth 27, ext 7, overnight 2, weekend 1, holiday 0)
+  k= 1m  retraced median  254% (≥100%: 81%)  pullback median 0.248% vs random 0.032%  prem after median 0.015%
+  k= 5m  retraced median  356% (≥100%: 76%)  pullback median 0.430% vs random 0.027%  prem after median 0.015%
+  k=15m  retraced median  520% (≥100%: 76%)  pullback median 0.572% vs random 0.032%  prem after median 0.015%
+
+WEEX ANT vs OKX idx, events ≥0.5%: n=30  (sessions: rth 9, ext 2, overnight 4, weekend 14, holiday 1)
+  k= 1m  retraced median   37% (≥100%: 20%)  pullback median 0.206% vs random 0.032%  prem after median 0.318%
+  k= 5m  retraced median   46% (≥100%: 23%)  pullback median 0.286% vs random 0.025%  prem after median 0.198%
+  k=15m  retraced median   59% (≥100%: 23%)  pullback median 0.359% vs random 0.029%  prem after median 0.125%
+
+WEEX ANT vs OKX idx, events top 0.2% (≥0.613%): n=17  (sessions: rth 9, ext 1, overnight 3, weekend 4, holiday 0)
+  k= 1m  retraced median   46% (≥100%: 29%)  pullback median 0.504% vs random 0.030%  prem after median 0.179%
+  k= 5m  retraced median   56% (≥100%: 35%)  pullback median 0.471% vs random 0.029%  prem after median 0.179%
+  k=15m  retraced median   66% (≥100%: 24%)  pullback median 0.597% vs random 0.029%  prem after median 0.125%
+
+WEEX ANT vs OKX last, events ≥0.5%: n=0
+
+WEEX ANT vs OKX last, events top 0.2% (≥0.073%): n=25  (sessions: rth 11, ext 8, overnight 1, weekend 4, holiday 1)
+  k= 1m  retraced median  100% (≥100%: 52%)  pullback median 0.088% vs random 0.032%  prem after median 0.029%
+  k= 5m  retraced median  155% (≥100%: 60%)  pullback median 0.119% vs random 0.037%  prem after median 0.033%
+  k=15m  retraced median  182% (≥100%: 64%)  pullback median 0.184% vs random 0.026%  prem after median 0.029%
+
+KuCoin ANT vs OKX last, events ≥0.5%: n=10  (sessions: rth 9, ext 1, overnight 0, weekend 0, holiday 0)
+  k= 1m  retraced median   54% (≥100%: 30%)  pullback median 0.276% vs random 0.029%  prem after median 0.233%
+  k= 5m  retraced median   47% (≥100%: 20%)  pullback median 0.246% vs random 0.027%  prem after median 0.231%
+  k=15m  retraced median   25% (≥100%: 20%)  pullback median 0.132% vs random 0.035%  prem after median 0.137%
+
+KuCoin ANT vs OKX last, events top 0.2% (≥0.440%): n=16  (sessions: rth 14, ext 1, overnight 0, weekend 0, holiday 1)
+  k= 1m  retraced median   23% (≥100%: 19%)  pullback median 0.106% vs random 0.028%  prem after median 0.365%
+  k= 5m  retraced median   44% (≥100%: 13%)  pullback median 0.203% vs random 0.027%  prem after median 0.281%
+  k=15m  retraced median   25% (≥100%: 13%)  pullback median 0.132% vs random 0.022%  prem after median 0.325%
+
+WEEX BTC vs OKX last (ctl), events ≥0.5%: n=0
+
+WEEX BTC vs OKX last (ctl), events top 0.2% (≥0.031%): n=41  (sessions: rth 10, ext 12, overnight 6, weekend 7, holiday 6)
+  k= 1m  retraced median  303% (≥100%: 66%)  pullback median 0.116% vs random 0.045%  prem after median 0.014%
+  k= 5m  retraced median  267% (≥100%: 61%)  pullback median 0.103% vs random 0.042%  prem after median 0.011%
+  k=15m  retraced median  288% (≥100%: 59%)  pullback median 0.123% vs random 0.045%  prem after median 0.006%
 
 OKX BTC (ctl), events ≥0.5%: n=0
 
 OKX BTC (ctl), events top 0.2% (≥0.141%): n=40  (sessions: rth 3, ext 14, overnight 7, weekend 7, holiday 9)
-  k= 1m  retraced median  167% (≥100%: 85%)  pullback median 0.289% vs random 0.039%  prem after median 0.047%
-  k= 5m  retraced median  177% (≥100%: 70%)  pullback median 0.305% vs random 0.044%  prem after median 0.045%
-  k=15m  retraced median   98% (≥100%: 50%)  pullback median 0.168% vs random 0.039%  prem after median 0.044%
+  k= 1m  retraced median  167% (≥100%: 85%)  pullback median 0.289% vs random 0.040%  prem after median 0.047%
+  k= 5m  retraced median  177% (≥100%: 70%)  pullback median 0.305% vs random 0.043%  prem after median 0.045%
+  k=15m  retraced median   98% (≥100%: 50%)  pullback median 0.168% vs random 0.047%  prem after median 0.044%
 
 KuCoin BTC (ctl), events ≥0.5%: n=5  (sessions: rth 1, ext 2, overnight 0, weekend 2, holiday 0)
-  k= 1m  retraced median   75% (≥100%: 20%)  pullback median 0.499% vs random 0.035%  prem after median 0.277%
-  k= 5m  retraced median   77% (≥100%: 20%)  pullback median 0.420% vs random 0.038%  prem after median 0.270%
-  k=15m  retraced median   75% (≥100%: 40%)  pullback median 0.472% vs random 0.041%  prem after median 0.253%
+  k= 1m  retraced median   75% (≥100%: 20%)  pullback median 0.499% vs random 0.037%  prem after median 0.277%
+  k= 5m  retraced median   77% (≥100%: 20%)  pullback median 0.420% vs random 0.043%  prem after median 0.270%
+  k=15m  retraced median   75% (≥100%: 40%)  pullback median 0.472% vs random 0.044%  prem after median 0.253%
 
 KuCoin BTC (ctl), events top 0.2% (≥0.380%): n=13  (sessions: rth 4, ext 5, overnight 1, weekend 3, holiday 0)
   k= 1m  retraced median   75% (≥100%: 31%)  pullback median 0.379% vs random 0.035%  prem after median 0.277%
   k= 5m  retraced median   69% (≥100%: 31%)  pullback median 0.398% vs random 0.034%  prem after median 0.233%
-  k=15m  retraced median  101% (≥100%: 54%)  pullback median 0.408% vs random 0.034%  prem after median 0.211%
+  k=15m  retraced median  101% (≥100%: 54%)  pullback median 0.408% vs random 0.044%  prem after median 0.211%
+
+WEEX BTC (ctl), events ≥0.5%: n=1  (sessions: rth 0, ext 0, overnight 0, weekend 0, holiday 1)
+  k= 1m  retraced median  140% (≥100%: 100%)  pullback median 0.716% vs random 0.041%  prem after median 0.039%
+  k= 5m  retraced median  138% (≥100%: 100%)  pullback median 0.707% vs random 0.036%  prem after median 0.036%
+  k=15m  retraced median  -25% (≥100%: 0%)  pullback median -0.127% vs random 0.036%  prem after median 0.008%
+
+WEEX BTC (ctl), events top 0.2% (≥0.132%): n=40  (sessions: rth 6, ext 9, overnight 8, weekend 9, holiday 8)
+  k= 1m  retraced median  156% (≥100%: 78%)  pullback median 0.280% vs random 0.041%  prem after median 0.043%
+  k= 5m  retraced median  167% (≥100%: 68%)  pullback median 0.276% vs random 0.049%  prem after median 0.044%
+  k=15m  retraced median  168% (≥100%: 55%)  pullback median 0.263% vs random 0.043%  prem after median 0.039%
 
 
 TEST 3 — do outsized wick extremes land in ESTIMATED liquidation bands more than chance?
@@ -337,42 +485,84 @@ Round numbers: multiples of R (ANT 5/10 USDT, BTC 500/1000 USDT); placebo shifts
 "all bars" = the same hit test on every 1m bar's extreme on its larger side (base rate for any bar).
 
 OKX ANT
-  events ≥0.5%     n=  35  in est. liq band  37.1%  placebo mean 33.5% (95th 45.7%)  p=0.364  all-bars base 40.1%
-      round ×5     at round level  20.0%  random-offset grid mean 9.0%  p=0.085
-      round ×10    at round level   5.7%  random-offset grid mean 4.4%  p=0.451
-  events top 0.2%  n=  18  in est. liq band  50.0%  placebo mean 31.6% (95th 50.0%)  p=0.056  all-bars base 40.1%
-      round ×5     at round level  16.7%  random-offset grid mean 8.8%  p=0.241
-      round ×10    at round level   5.6%  random-offset grid mean 4.5%  p=0.625
+  events ≥0.5%     n=  35  in est. liq band  37.1%  placebo mean 33.3% (95th 45.7%)  p=0.373  all-bars base 40.1%
+      round ×5     at round level  20.0%  random-offset grid mean 9.1%  p=0.081
+      round ×10    at round level   5.7%  random-offset grid mean 4.5%  p=0.456
+  events top 0.2%  n=  18  in est. liq band  50.0%  placebo mean 32.0% (95th 50.0%)  p=0.056  all-bars base 40.1%
+      round ×5     at round level  16.7%  random-offset grid mean 8.5%  p=0.213
+      round ×10    at round level   5.6%  random-offset grid mean 4.4%  p=0.618
 
 KuCoin ANT
-  events ≥0.5%     n=  41  in est. liq band  36.6%  placebo mean 29.3% (95th 43.9%)  p=0.237  all-bars base 37.6%
-      round ×5     at round level  17.1%  random-offset grid mean 8.9%  p=0.177
-      round ×10    at round level   7.3%  random-offset grid mean 4.5%  p=0.257
-  events top 0.2%  n=  19  in est. liq band  31.6%  placebo mean 27.4% (95th 42.1%)  p=0.425  all-bars base 37.6%
-      round ×5     at round level  21.1%  random-offset grid mean 9.0%  p=0.101
-      round ×10    at round level  10.5%  random-offset grid mean 4.3%  p=0.203
+  events ≥0.5%     n=  41  in est. liq band  36.6%  placebo mean 29.3% (95th 43.9%)  p=0.245  all-bars base 37.6%
+      round ×5     at round level  17.1%  random-offset grid mean 9.0%  p=0.188
+      round ×10    at round level   7.3%  random-offset grid mean 4.5%  p=0.254
+  events top 0.2%  n=  19  in est. liq band  31.6%  placebo mean 27.0% (95th 42.1%)  p=0.405  all-bars base 37.6%
+      round ×5     at round level  21.1%  random-offset grid mean 8.7%  p=0.089
+      round ×10    at round level  10.5%  random-offset grid mean 4.5%  p=0.227
 
 Gate ANT
-  events ≥0.5%     n=   1  in est. liq band 100.0%  placebo mean 11.5% (95th 100.0%)  p=0.115  all-bars base 51.6%
-      round ×5     at round level   0.0%  random-offset grid mean 10.0%  p=1.000
-      round ×10    at round level   0.0%  random-offset grid mean 5.4%  p=1.000
-  events top 0.2%  n=   8  in est. liq band  37.5%  placebo mean 30.5% (95th 50.0%)  p=0.479  all-bars base 51.6%
-      round ×5     at round level   0.0%  random-offset grid mean 9.2%  p=1.000
+  events ≥0.5%     n=   1  in est. liq band 100.0%  placebo mean 11.4% (95th 100.0%)  p=0.114  all-bars base 51.6%
+      round ×5     at round level   0.0%  random-offset grid mean 7.6%  p=1.000
       round ×10    at round level   0.0%  random-offset grid mean 4.9%  p=1.000
+  events top 0.2%  n=   8  in est. liq band  37.5%  placebo mean 30.5% (95th 50.0%)  p=0.475  all-bars base 51.6%
+      round ×5     at round level   0.0%  random-offset grid mean 9.7%  p=1.000
+      round ×10    at round level   0.0%  random-offset grid mean 4.8%  p=1.000
+
+WEEX ANT
+  events ≥0.5%: none with bands available
+  events top 0.2%  n=  37  in est. liq band  29.7%  placebo mean 27.3% (95th 37.8%)  p=0.428  all-bars base 36.5%
+      round ×5     at round level   5.4%  random-offset grid mean 8.3%  p=0.851
+      round ×10    at round level   0.0%  random-offset grid mean 4.1%  p=1.000
+
+WEEX ANT vs OKX idx
+  events ≥0.5%     n=  30  in est. liq band  46.7%  placebo mean 33.6% (95th 46.7%)  p=0.075  all-bars base 39.8%
+      round ×5     at round level  10.0%  random-offset grid mean 8.7%  p=0.529
+      round ×10    at round level   0.0%  random-offset grid mean 4.6%  p=1.000
+  events top 0.2%  n=  17  in est. liq band  47.1%  placebo mean 31.7% (95th 47.1%)  p=0.125  all-bars base 39.8%
+      round ×5     at round level   5.9%  random-offset grid mean 8.8%  p=0.801
+      round ×10    at round level   0.0%  random-offset grid mean 4.4%  p=1.000
+
+WEEX ANT vs OKX last
+  events ≥0.5%: none with bands available
+  events top 0.2%  n=  25  in est. liq band  28.0%  placebo mean 29.6% (95th 44.0%)  p=0.662  all-bars base 36.5%
+      round ×5     at round level  16.0%  random-offset grid mean 8.6%  p=0.186
+      round ×10    at round level   8.0%  random-offset grid mean 4.4%  p=0.290
+
+KuCoin ANT vs OKX last
+  events ≥0.5%     n=  10  in est. liq band  30.0%  placebo mean 21.7% (95th 50.0%)  p=0.378  all-bars base 37.7%
+      round ×5     at round level  10.0%  random-offset grid mean 9.0%  p=0.511
+      round ×10    at round level  10.0%  random-offset grid mean 4.6%  p=0.317
+  events top 0.2%  n=  16  in est. liq band  31.3%  placebo mean 23.5% (95th 50.0%)  p=0.353  all-bars base 37.7%
+      round ×5     at round level   6.3%  random-offset grid mean 9.2%  p=0.520
+      round ×10    at round level   6.3%  random-offset grid mean 4.3%  p=0.378
+
+WEEX BTC vs OKX last (ctl)
+  events ≥0.5%: none with bands available
+  events top 0.2%  n=  41  in est. liq band  46.3%  placebo mean 35.6% (95th 46.3%)  p=0.081  all-bars base 41.5%
+      round ×500   at round level  36.6%  random-offset grid mean 28.2%  p=0.161
+      round ×1000  at round level  14.6%  random-offset grid mean 13.8%  p=0.568
 
 OKX BTC (ctl)
   events ≥0.5%: none with bands available
-  events top 0.2%  n=  40  in est. liq band  50.0%  placebo mean 39.5% (95th 52.5%)  p=0.108  all-bars base 45.1%
-      round ×500   at round level  25.0%  random-offset grid mean 27.7%  p=0.792
-      round ×1000  at round level   7.5%  random-offset grid mean 13.7%  p=0.939
+  events top 0.2%  n=  40  in est. liq band  50.0%  placebo mean 39.0% (95th 52.5%)  p=0.102  all-bars base 45.1%
+      round ×500   at round level  25.0%  random-offset grid mean 27.6%  p=0.797
+      round ×1000  at round level   7.5%  random-offset grid mean 13.8%  p=0.942
 
 KuCoin BTC (ctl)
-  events ≥0.5%     n=   5  in est. liq band  40.0%  placebo mean 25.1% (95th 60.0%)  p=0.375  all-bars base 46.4%
-      round ×500   at round level   0.0%  random-offset grid mean 28.4%  p=1.000
-      round ×1000  at round level   0.0%  random-offset grid mean 13.7%  p=1.000
-  events top 0.2%  n=  13  in est. liq band  61.5%  placebo mean 27.0% (95th 46.2%)  p=0.007  all-bars base 46.4%
-      round ×500   at round level  23.1%  random-offset grid mean 28.3%  p=0.859
-      round ×1000  at round level  23.1%  random-offset grid mean 13.8%  p=0.411
+  events ≥0.5%     n=   5  in est. liq band  40.0%  placebo mean 25.3% (95th 60.0%)  p=0.389  all-bars base 46.4%
+      round ×500   at round level   0.0%  random-offset grid mean 29.3%  p=1.000
+      round ×1000  at round level   0.0%  random-offset grid mean 14.3%  p=1.000
+  events top 0.2%  n=  13  in est. liq band  61.5%  placebo mean 27.3% (95th 46.2%)  p=0.008  all-bars base 46.4%
+      round ×500   at round level  23.1%  random-offset grid mean 28.0%  p=0.847
+      round ×1000  at round level  23.1%  random-offset grid mean 14.4%  p=0.438
+
+WEEX BTC (ctl)
+  events ≥0.5%     n=   1  in est. liq band   0.0%  placebo mean 22.1% (95th 100.0%)  p=1.000  all-bars base 44.8%
+      round ×500   at round level 100.0%  random-offset grid mean 29.2%  p=0.292
+      round ×1000  at round level   0.0%  random-offset grid mean 15.0%  p=1.000
+  events top 0.2%  n=  40  in est. liq band  62.5%  placebo mean 37.5% (95th 50.0%)  p=0.001  all-bars base 44.8%
+      round ×500   at round level  22.5%  random-offset grid mean 28.0%  p=0.942
+      round ×1000  at round level   2.5%  random-offset grid mean 13.9%  p=1.000
 
 
 TEST 4 — after a ≥0.5% wick: continue (real move) or reverse (stop-run)? split by whether it ended in an est. liq band
@@ -391,11 +581,29 @@ Gate ANT
   in band    (1): h=5m n=1 cont med -1.59% beyond 0% back-in 100% | h=15m n=1 cont med -2.02% beyond 0% back-in 100% | h=60m n=1 cont med -1.24% beyond 0% back-in 100%
   not in band (0): h=5m n=0 cont med n/a beyond 0% back-in 0% | h=15m n=0 cont med n/a beyond 0% back-in 0% | h=60m n=0 cont med n/a beyond 0% back-in 0%
 
+WEEX ANT: no events
+
+WEEX ANT vs OKX idx
+  in band    (14): h=5m n=14 cont med -0.39% beyond 7% back-in 21% | h=15m n=14 cont med -0.42% beyond 29% back-in 21% | h=60m n=14 cont med -0.34% beyond 43% back-in 36%
+  not in band (16): h=5m n=16 cont med -0.39% beyond 6% back-in 25% | h=15m n=16 cont med -0.51% beyond 6% back-in 25% | h=60m n=16 cont med -0.86% beyond 13% back-in 44%
+
+WEEX ANT vs OKX last: no events
+
+KuCoin ANT vs OKX last
+  in band    (3): h=5m n=3 cont med -0.25% beyond 33% back-in 0% | h=15m n=3 cont med -0.05% beyond 33% back-in 0% | h=60m n=3 cont med -0.48% beyond 33% back-in 33%
+  not in band (7): h=5m n=7 cont med -0.33% beyond 43% back-in 29% | h=15m n=7 cont med -0.24% beyond 29% back-in 29% | h=60m n=6 cont med -0.77% beyond 33% back-in 50%
+
+WEEX BTC vs OKX last (ctl): no events
+
 OKX BTC (ctl): no events
 
 KuCoin BTC (ctl)
   in band    (2): h=5m n=2 cont med -0.64% beyond 50% back-in 50% | h=15m n=2 cont med -0.65% beyond 0% back-in 50% | h=60m n=2 cont med -1.76% beyond 0% back-in 100%
   not in band (3): h=5m n=3 cont med -0.42% beyond 0% back-in 0% | h=15m n=3 cont med -0.47% beyond 0% back-in 33% | h=60m n=3 cont med -1.10% beyond 0% back-in 67%
+
+WEEX BTC (ctl)
+  in band    (0): h=5m n=0 cont med n/a beyond 0% back-in 0% | h=15m n=0 cont med n/a beyond 0% back-in 0% | h=60m n=0 cont med n/a beyond 0% back-in 0%
+  not in band (1): h=5m n=1 cont med -0.71% beyond 0% back-in 100% | h=15m n=1 cont med 0.13% beyond 100% back-in 0% | h=60m n=1 cont med -0.39% beyond 0% back-in 0%
 
 
 TEST 5 — last vs index/mark, and whether the MARK followed the last-price wicks
@@ -425,6 +633,44 @@ Gate ANT: |last − Gate index_ANT_USDT| at 1m closes: median 0.029%, p99 0.105%
   |last − mark| median 0.006% p99 0.063%;  |mark − index| median 0.022% p99 0.085%
   on the 1 last-price wicks ≥0.5%: mark went beyond the index by median -0.010% (max -0.010%); mark/last excess ratio median -0.01; mark ≥0.5% beyond index in 0 of them
 
+WEEX ANT: |last − WEEX ANTUSDT index| at 1m closes: median 0.013%, p99 0.039%, max 0.42%
+    rth        median 0.013%  p99 0.053%
+    ext        median 0.013%  p99 0.040%
+    overnight  median 0.013%  p99 0.032%
+    weekend    median 0.007%  p99 0.026%
+    holiday    median 0.019%  p99 0.038%
+  |last − mark| median 0.006% p99 0.052%;  |mark − index| median 0.008% p99 0.051%
+
+WEEX ANT vs OKX idx: |last − OKX ANTHROPIC-USDT index (cross-venue)| at 1m closes: median 0.081%, p99 0.320%, max 1.76%
+    rth        median 0.097%  p99 0.285%
+    ext        median 0.085%  p99 0.221%
+    overnight  median 0.096%  p99 0.274%
+    weekend    median 0.072%  p99 0.429%
+    holiday    median 0.039%  p99 0.245%
+  |last − mark| median 0.006% p99 0.052%;  |mark − index| median 0.080% p99 0.314%
+  on the 30 last-price wicks ≥0.5%: mark went beyond the index by median 0.674% (max 1.923%); mark/last excess ratio median 0.98; mark ≥0.5% beyond index in 29 of them
+
+WEEX ANT vs OKX last: |last − OKX ANTHROPIC-USDT-SWAP last (cross-venue)| at 1m closes: median 0.014%, p99 0.059%, max 0.21%
+    rth        median 0.015%  p99 0.079%
+    ext        median 0.014%  p99 0.059%
+    overnight  median 0.013%  p99 0.047%
+    weekend    median 0.013%  p99 0.060%
+    holiday    median 0.013%  p99 0.051%
+
+KuCoin ANT vs OKX last: |last − OKX ANTHROPIC-USDT-SWAP last (cross-venue)| at 1m closes: median 0.070%, p99 0.304%, max 0.61%
+    rth        median 0.072%  p99 0.447%
+    ext        median 0.058%  p99 0.217%
+    overnight  median 0.055%  p99 0.221%
+    weekend    median 0.064%  p99 0.188%
+    holiday    median 0.100%  p99 0.312%
+
+WEEX BTC vs OKX last (ctl): |last − OKX BTC-USDT-SWAP last (cross-venue)| at 1m closes: median 0.005%, p99 0.021%, max 0.29%
+    rth        median 0.005%  p99 0.020%
+    ext        median 0.006%  p99 0.023%
+    overnight  median 0.005%  p99 0.020%
+    weekend    median 0.005%  p99 0.020%
+    holiday    median 0.006%  p99 0.023%
+
 OKX BTC (ctl): |last − OKX BTC-USDT index| at 1m closes: median 0.046%, p99 0.067%, max 0.10%
     rth        median 0.043%  p99 0.067%
     ext        median 0.045%  p99 0.067%
@@ -439,9 +685,20 @@ KuCoin BTC (ctl): |last − KuCoin .KXBTUSDT index| at 1m closes: median 0.049%,
     overnight  median 0.050%  p99 0.126%
     weekend    median 0.055%  p99 0.177%
     holiday    median 0.031%  p99 0.113%
+
+WEEX BTC (ctl): |last − WEEX BTCUSDT index| at 1m closes: median 0.046%, p99 0.071%, max 0.34%
+    rth        median 0.043%  p99 0.071%
+    ext        median 0.044%  p99 0.070%
+    overnight  median 0.047%  p99 0.070%
+    weekend    median 0.047%  p99 0.071%
+    holiday    median 0.050%  p99 0.071%
+  |last − mark| median 0.003% p99 0.036%;  |mark − index| median 0.044% p99 0.066%
+  on the 1 last-price wicks ≥0.5%: mark went beyond the index by median 0.048% (max 0.048%); mark/last excess ratio median 0.09; mark ≥0.5% beyond index in 0 of them
+funding WEEX ANT       n= 44  positive 0, negative 23, zero 21; mean -0.0177% per period, sum -0.779%; min -0.1037% max 0.0000%
 funding OKX ANT        n= 44  positive 0, negative 26, zero 18; mean -0.0195% per period, sum -0.857%; min -0.0786% max 0.0000%
 funding KuCoin ANT     n= 44  positive 0, negative 26, zero 18; mean -0.0292% per period, sum -1.287%; min -0.1319% max 0.0000%
 funding Gate ANT       n= 44  positive 2, negative 2, zero 40; mean 0.0002% per period, sum 0.008%; min -0.0079% max 0.0184%
+funding WEEX BTC (ctl) n= 44  positive 40, negative 4, zero 0; mean 0.0055% per period, sum 0.241%; min -0.0016% max 0.0100%
 funding OKX BTC (ctl)  n= 44  positive 35, negative 9, zero 0; mean 0.0034% per period, sum 0.152%; min -0.0047% max 0.0100%
 
 ----------------------------------------------------------------------
@@ -456,42 +713,84 @@ Round numbers: multiples of R (ANT 5/10 USDT, BTC 500/1000 USDT); placebo shifts
 "all bars" = the same hit test on every 1m bar's extreme on its larger side (base rate for any bar).
 
 OKX ANT
-  events ≥0.5%     n=  35  in est. liq band  17.1%  placebo mean 12.5% (95th 22.9%)  p=0.268  all-bars base 15.1%
-      round ×5     at round level   8.6%  random-offset grid mean 3.0%  p=0.093
+  events ≥0.5%     n=  35  in est. liq band  17.1%  placebo mean 12.2% (95th 22.9%)  p=0.242  all-bars base 15.1%
+      round ×5     at round level   8.6%  random-offset grid mean 3.1%  p=0.102
       round ×10    at round level   0.0%  random-offset grid mean 1.5%  p=1.000
-  events top 0.2%  n=  18  in est. liq band  22.2%  placebo mean 11.7% (95th 22.2%)  p=0.143  all-bars base 15.1%
-      round ×5     at round level   5.6%  random-offset grid mean 3.0%  p=0.424
+  events top 0.2%  n=  18  in est. liq band  22.2%  placebo mean 12.1% (95th 27.8%)  p=0.149  all-bars base 15.1%
+      round ×5     at round level   5.6%  random-offset grid mean 2.9%  p=0.401
       round ×10    at round level   0.0%  random-offset grid mean 1.5%  p=1.000
 
 KuCoin ANT
-  events ≥0.5%     n=  41  in est. liq band  12.2%  placebo mean 10.2% (95th 19.5%)  p=0.417  all-bars base 13.8%
-      round ×5     at round level   7.3%  random-offset grid mean 3.0%  p=0.135
-      round ×10    at round level   0.0%  random-offset grid mean 1.6%  p=1.000
-  events top 0.2%  n=  19  in est. liq band  10.5%  placebo mean 9.5% (95th 21.1%)  p=0.573  all-bars base 13.8%
-      round ×5     at round level   5.3%  random-offset grid mean 2.9%  p=0.432
+  events ≥0.5%     n=  41  in est. liq band  12.2%  placebo mean 10.2% (95th 19.5%)  p=0.407  all-bars base 13.8%
+      round ×5     at round level   7.3%  random-offset grid mean 3.0%  p=0.139
       round ×10    at round level   0.0%  random-offset grid mean 1.4%  p=1.000
+  events top 0.2%  n=  19  in est. liq band  10.5%  placebo mean 9.5% (95th 21.1%)  p=0.551  all-bars base 13.8%
+      round ×5     at round level   5.3%  random-offset grid mean 3.0%  p=0.458
+      round ×10    at round level   0.0%  random-offset grid mean 1.5%  p=1.000
 
 Gate ANT
-  events ≥0.5%     n=   1  in est. liq band 100.0%  placebo mean 4.1% (95th 0.0%)  p=0.041  all-bars base 17.6%
-      round ×5     at round level   0.0%  random-offset grid mean 3.3%  p=1.000
-      round ×10    at round level   0.0%  random-offset grid mean 2.0%  p=1.000
-  events top 0.2%  n=   8  in est. liq band  25.0%  placebo mean 12.2% (95th 25.0%)  p=0.257  all-bars base 17.6%
+  events ≥0.5%     n=   1  in est. liq band 100.0%  placebo mean 4.3% (95th 0.0%)  p=0.043  all-bars base 17.6%
+      round ×5     at round level   0.0%  random-offset grid mean 2.6%  p=1.000
+      round ×10    at round level   0.0%  random-offset grid mean 1.4%  p=1.000
+  events top 0.2%  n=   8  in est. liq band  25.0%  placebo mean 12.0% (95th 25.0%)  p=0.265  all-bars base 17.6%
+      round ×5     at round level   0.0%  random-offset grid mean 3.2%  p=1.000
+      round ×10    at round level   0.0%  random-offset grid mean 1.8%  p=1.000
+
+WEEX ANT
+  events ≥0.5%: none with bands available
+  events top 0.2%  n=  37  in est. liq band   0.0%  placebo mean 10.2% (95th 18.9%)  p=1.000  all-bars base 14.1%
+      round ×5     at round level   0.0%  random-offset grid mean 2.8%  p=1.000
+      round ×10    at round level   0.0%  random-offset grid mean 1.3%  p=1.000
+
+WEEX ANT vs OKX idx
+  events ≥0.5%     n=  30  in est. liq band  13.3%  placebo mean 12.9% (95th 23.3%)  p=0.555  all-bars base 15.4%
+      round ×5     at round level   3.3%  random-offset grid mean 2.9%  p=0.581
+      round ×10    at round level   0.0%  random-offset grid mean 1.5%  p=1.000
+  events top 0.2%  n=  17  in est. liq band  11.8%  placebo mean 12.5% (95th 23.5%)  p=0.667  all-bars base 15.4%
       round ×5     at round level   0.0%  random-offset grid mean 3.0%  p=1.000
-      round ×10    at round level   0.0%  random-offset grid mean 1.7%  p=1.000
+      round ×10    at round level   0.0%  random-offset grid mean 1.5%  p=1.000
+
+WEEX ANT vs OKX last
+  events ≥0.5%: none with bands available
+  events top 0.2%  n=  25  in est. liq band   4.0%  placebo mean 10.5% (95th 20.0%)  p=0.956  all-bars base 13.7%
+      round ×5     at round level   8.0%  random-offset grid mean 2.9%  p=0.191
+      round ×10    at round level   4.0%  random-offset grid mean 1.4%  p=0.305
+
+KuCoin ANT vs OKX last
+  events ≥0.5%     n=  10  in est. liq band  10.0%  placebo mean 7.6% (95th 20.0%)  p=0.558  all-bars base 13.9%
+      round ×5     at round level   0.0%  random-offset grid mean 2.9%  p=1.000
+      round ×10    at round level   0.0%  random-offset grid mean 1.5%  p=1.000
+  events top 0.2%  n=  16  in est. liq band   6.3%  placebo mean 7.9% (95th 18.8%)  p=0.738  all-bars base 13.9%
+      round ×5     at round level   0.0%  random-offset grid mean 3.0%  p=1.000
+      round ×10    at round level   0.0%  random-offset grid mean 1.5%  p=1.000
+
+WEEX BTC vs OKX last (ctl)
+  events ≥0.5%: none with bands available
+  events top 0.2%  n=  41  in est. liq band   9.8%  placebo mean 13.6% (95th 22.0%)  p=0.831  all-bars base 14.9%
+      round ×500   at round level  14.6%  random-offset grid mean 9.4%  p=0.280
+      round ×1000  at round level   4.9%  random-offset grid mean 4.6%  p=0.580
 
 OKX BTC (ctl)
   events ≥0.5%: none with bands available
-  events top 0.2%  n=  40  in est. liq band  27.5%  placebo mean 14.6% (95th 22.5%)  p=0.023  all-bars base 15.7%
-      round ×500   at round level   5.0%  random-offset grid mean 9.2%  p=0.928
-      round ×1000  at round level   2.5%  random-offset grid mean 4.6%  p=0.910
+  events top 0.2%  n=  40  in est. liq band  27.5%  placebo mean 14.5% (95th 22.5%)  p=0.017  all-bars base 15.7%
+      round ×500   at round level   5.0%  random-offset grid mean 9.2%  p=0.939
+      round ×1000  at round level   2.5%  random-offset grid mean 4.6%  p=0.906
 
 KuCoin BTC (ctl)
-  events ≥0.5%     n=   5  in est. liq band   0.0%  placebo mean 8.4% (95th 40.0%)  p=1.000  all-bars base 17.1%
-      round ×500   at round level   0.0%  random-offset grid mean 8.9%  p=1.000
-      round ×1000  at round level   0.0%  random-offset grid mean 5.0%  p=1.000
-  events top 0.2%  n=  13  in est. liq band  15.4%  placebo mean 9.6% (95th 23.1%)  p=0.380  all-bars base 17.1%
-      round ×500   at round level   7.7%  random-offset grid mean 9.5%  p=0.632
-      round ×1000  at round level   7.7%  random-offset grid mean 4.7%  p=0.377
+  events ≥0.5%     n=   5  in est. liq band   0.0%  placebo mean 8.0% (95th 40.0%)  p=1.000  all-bars base 17.1%
+      round ×500   at round level   0.0%  random-offset grid mean 10.4%  p=1.000
+      round ×1000  at round level   0.0%  random-offset grid mean 4.5%  p=1.000
+  events top 0.2%  n=  13  in est. liq band  15.4%  placebo mean 10.0% (95th 23.1%)  p=0.386  all-bars base 17.1%
+      round ×500   at round level   7.7%  random-offset grid mean 9.5%  p=0.620
+      round ×1000  at round level   7.7%  random-offset grid mean 4.9%  p=0.391
+
+WEEX BTC (ctl)
+  events ≥0.5%     n=   1  in est. liq band   0.0%  placebo mean 7.7% (95th 100.0%)  p=1.000  all-bars base 15.7%
+      round ×500   at round level   0.0%  random-offset grid mean 9.5%  p=1.000
+      round ×1000  at round level   0.0%  random-offset grid mean 4.7%  p=1.000
+  events top 0.2%  n=  40  in est. liq band  15.0%  placebo mean 14.2% (95th 22.5%)  p=0.509  all-bars base 15.7%
+      round ×500   at round level   2.5%  random-offset grid mean 9.3%  p=1.000
+      round ×1000  at round level   0.0%  random-offset grid mean 4.7%  p=1.000
 
 
 ----------------------------------------------------------------------
@@ -501,97 +800,190 @@ TEST 1 — how far the last-price high/low goes beyond the reference high/low in
 wick = max(lastHigh/refHigh − 1, refLow/lastLow − 1); negative = inside the reference range.
 
 [1m bars]
-market / session               bars      p50      p90      p99      max    >0.3%    >0.5%    >1.0%    >2.0%
-OKX ANT / all                  9838   0.087%   0.174%   0.304%    1.57%   1.067%   0.193%   0.051%   0.000%
-   rth                         1138   0.123%   0.192%   0.328%    1.57%   1.494%   0.527%   0.351%   0.000%
-   ext                         2040   0.110%   0.184%   0.244%    0.33%   0.147%   0.000%   0.000%   0.000%
-   overnight                   1680   0.111%   0.180%   0.300%    1.00%   1.012%   0.060%   0.060%   0.000%
-   weekend                     1440   0.056%   0.147%   0.442%    0.74%   2.292%   0.556%   0.000%   0.000%
-   holiday                     3540   0.056%   0.156%   0.297%    0.61%   0.989%   0.113%   0.000%   0.000%
-KuCoin ANT / all               9385   0.129%   0.249%   0.469%    1.84%   4.241%   0.767%   0.011%   0.000%
-   rth                         1125   0.105%   0.403%   0.584%    1.84%  15.378%   5.156%   0.089%   0.000%
-   ext                         1995   0.112%   0.225%   0.318%    0.37%   1.704%   0.000%   0.000%   0.000%
-   overnight                   1591   0.137%   0.247%   0.319%    0.75%   1.886%   0.063%   0.000%   0.000%
-   weekend                     1384   0.136%   0.206%   0.488%    0.76%   3.468%   0.939%   0.000%   0.000%
-   holiday                     3290   0.137%   0.254%   0.351%    0.44%   3.435%   0.000%   0.000%   0.000%
-Gate ANT / all                 9838   0.036%   0.074%   0.122%    1.10%   0.061%   0.010%   0.010%   0.000%
-   rth                         1138   0.053%   0.097%   0.194%    0.38%   0.351%   0.000%   0.000%   0.000%
-   ext                         2040   0.046%   0.077%   0.112%    0.21%   0.000%   0.000%   0.000%   0.000%
-   overnight                   1680   0.049%   0.095%   0.130%    1.10%   0.060%   0.060%   0.060%   0.000%
-   weekend                     1440   0.029%   0.049%   0.079%    0.19%   0.000%   0.000%   0.000%   0.000%
-   holiday                     3540   0.029%   0.050%   0.084%    0.30%   0.028%   0.000%   0.000%   0.000%
-OKX BTC (ctl) / all            9838   0.050%   0.061%   0.087%    0.30%   0.010%   0.000%   0.000%   0.000%
-   rth                         1138   0.046%   0.058%   0.083%    0.13%   0.000%   0.000%   0.000%   0.000%
-   ext                         2040   0.046%   0.059%   0.075%    0.14%   0.000%   0.000%   0.000%   0.000%
-   overnight                   1680   0.050%   0.062%   0.084%    0.30%   0.060%   0.000%   0.000%   0.000%
-   weekend                     1440   0.051%   0.062%   0.088%    0.19%   0.000%   0.000%   0.000%   0.000%
-   holiday                     3540   0.051%   0.061%   0.100%    0.29%   0.000%   0.000%   0.000%   0.000%
-KuCoin BTC (ctl) / all         9811   0.047%   0.105%   0.216%    0.67%   0.520%   0.071%   0.000%   0.000%
-   rth                         1138   0.042%   0.093%   0.190%    0.46%   0.264%   0.000%   0.000%   0.000%
-   ext                         2040   0.075%   0.133%   0.417%    0.67%   2.304%   0.343%   0.000%   0.000%
-   overnight                   1680   0.071%   0.106%   0.156%    0.25%   0.000%   0.000%   0.000%   0.000%
-   weekend                     1434   0.037%   0.118%   0.170%    0.28%   0.000%   0.000%   0.000%   0.000%
-   holiday                     3519   0.028%   0.080%   0.132%    0.37%   0.028%   0.000%   0.000%   0.000%
+market / session                     bars      p50      p90      p99      max    >0.3%    >0.5%    >1.0%    >2.0%
+OKX ANT / all                        9838   0.087%   0.174%   0.304%    1.57%   1.067%   0.193%   0.051%   0.000%
+   rth                               1138   0.123%   0.192%   0.328%    1.57%   1.494%   0.527%   0.351%   0.000%
+   ext                               2040   0.110%   0.184%   0.244%    0.33%   0.147%   0.000%   0.000%   0.000%
+   overnight                         1680   0.111%   0.180%   0.300%    1.00%   1.012%   0.060%   0.060%   0.000%
+   weekend                           1440   0.056%   0.147%   0.442%    0.74%   2.292%   0.556%   0.000%   0.000%
+   holiday                           3540   0.056%   0.156%   0.297%    0.61%   0.989%   0.113%   0.000%   0.000%
+KuCoin ANT / all                     9385   0.129%   0.249%   0.469%    1.84%   4.241%   0.767%   0.011%   0.000%
+   rth                               1125   0.105%   0.403%   0.584%    1.84%  15.378%   5.156%   0.089%   0.000%
+   ext                               1995   0.112%   0.225%   0.318%    0.37%   1.704%   0.000%   0.000%   0.000%
+   overnight                         1591   0.137%   0.247%   0.319%    0.75%   1.886%   0.063%   0.000%   0.000%
+   weekend                           1384   0.136%   0.206%   0.488%    0.76%   3.468%   0.939%   0.000%   0.000%
+   holiday                           3290   0.137%   0.254%   0.351%    0.44%   3.435%   0.000%   0.000%   0.000%
+Gate ANT / all                       9838   0.036%   0.074%   0.122%    1.10%   0.061%   0.010%   0.010%   0.000%
+   rth                               1138   0.053%   0.097%   0.194%    0.38%   0.351%   0.000%   0.000%   0.000%
+   ext                               2040   0.046%   0.077%   0.112%    0.21%   0.000%   0.000%   0.000%   0.000%
+   overnight                         1680   0.049%   0.095%   0.130%    1.10%   0.060%   0.060%   0.060%   0.000%
+   weekend                           1440   0.029%   0.049%   0.079%    0.19%   0.000%   0.000%   0.000%   0.000%
+   holiday                           3540   0.029%   0.050%   0.084%    0.30%   0.028%   0.000%   0.000%   0.000%
+WEEX ANT / all                       9838   0.013%   0.025%   0.038%    0.29%   0.000%   0.000%   0.000%   0.000%
+   rth                               1138   0.013%   0.026%   0.059%    0.13%   0.000%   0.000%   0.000%   0.000%
+   ext                               2040   0.013%   0.021%   0.035%    0.09%   0.000%   0.000%   0.000%   0.000%
+   overnight                         1680   0.007%   0.020%   0.029%    0.29%   0.000%   0.000%   0.000%   0.000%
+   weekend                           1440   0.006%   0.013%   0.025%    0.03%   0.000%   0.000%   0.000%   0.000%
+   holiday                           3540   0.019%   0.025%   0.038%    0.05%   0.000%   0.000%   0.000%   0.000%
+WEEX ANT vs OKX idx / all            9838   0.084%   0.162%   0.281%    1.31%   0.773%   0.163%   0.030%   0.000%
+   rth                               1138   0.111%   0.165%   0.266%    1.31%   0.703%   0.439%   0.264%   0.000%
+   ext                               2040   0.105%   0.173%   0.224%    0.29%   0.000%   0.000%   0.000%   0.000%
+   overnight                         1680   0.113%   0.168%   0.280%    0.72%   0.714%   0.060%   0.000%   0.000%
+   weekend                           1440   0.050%   0.142%   0.438%    0.72%   2.153%   0.486%   0.000%   0.000%
+   holiday                           3540   0.052%   0.145%   0.281%    0.57%   0.706%   0.085%   0.000%   0.000%
+WEEX ANT vs OKX last / all           9838   0.013%   0.033%   0.057%    0.12%   0.000%   0.000%   0.000%   0.000%
+   rth                               1138   0.014%   0.038%   0.059%    0.10%   0.000%   0.000%   0.000%   0.000%
+   ext                               2040   0.013%   0.032%   0.065%    0.09%   0.000%   0.000%   0.000%   0.000%
+   overnight                         1680   0.013%   0.029%   0.052%    0.07%   0.000%   0.000%   0.000%   0.000%
+   weekend                           1440   0.013%   0.025%   0.038%    0.06%   0.000%   0.000%   0.000%   0.000%
+   holiday                           3540   0.013%   0.038%   0.057%    0.12%   0.000%   0.000%   0.000%   0.000%
+KuCoin ANT vs OKX last / all         9385   0.091%   0.168%   0.364%    1.74%   2.440%   0.107%   0.011%   0.000%
+   rth                               1125   0.034%   0.333%   0.491%    1.74%  11.289%   0.889%   0.089%   0.000%
+   ext                               1995   0.057%   0.142%   0.195%    0.24%   0.000%   0.000%   0.000%   0.000%
+   overnight                         1591   0.064%   0.157%   0.200%    0.24%   0.000%   0.000%   0.000%   0.000%
+   weekend                           1384   0.104%   0.143%   0.173%    0.23%   0.000%   0.000%   0.000%   0.000%
+   holiday                           3290   0.107%   0.191%   0.325%    0.46%   3.100%   0.000%   0.000%   0.000%
+WEEX BTC vs OKX last (ctl) / all     9838   0.005%   0.014%   0.024%    0.19%   0.000%   0.000%   0.000%   0.000%
+   rth                               1138   0.004%   0.013%   0.022%    0.06%   0.000%   0.000%   0.000%   0.000%
+   ext                               2040   0.006%   0.016%   0.027%    0.07%   0.000%   0.000%   0.000%   0.000%
+   overnight                         1680   0.004%   0.013%   0.021%    0.06%   0.000%   0.000%   0.000%   0.000%
+   weekend                           1440   0.004%   0.012%   0.020%    0.05%   0.000%   0.000%   0.000%   0.000%
+   holiday                           3540   0.006%   0.014%   0.024%    0.19%   0.000%   0.000%   0.000%   0.000%
+OKX BTC (ctl) / all                  9838   0.050%   0.061%   0.087%    0.30%   0.010%   0.000%   0.000%   0.000%
+   rth                               1138   0.046%   0.058%   0.083%    0.13%   0.000%   0.000%   0.000%   0.000%
+   ext                               2040   0.046%   0.059%   0.075%    0.14%   0.000%   0.000%   0.000%   0.000%
+   overnight                         1680   0.050%   0.062%   0.084%    0.30%   0.060%   0.000%   0.000%   0.000%
+   weekend                           1440   0.051%   0.062%   0.088%    0.19%   0.000%   0.000%   0.000%   0.000%
+   holiday                           3540   0.051%   0.061%   0.100%    0.29%   0.000%   0.000%   0.000%   0.000%
+KuCoin BTC (ctl) / all               9811   0.047%   0.105%   0.216%    0.67%   0.520%   0.071%   0.000%   0.000%
+   rth                               1138   0.042%   0.093%   0.190%    0.46%   0.264%   0.000%   0.000%   0.000%
+   ext                               2040   0.075%   0.133%   0.417%    0.67%   2.304%   0.343%   0.000%   0.000%
+   overnight                         1680   0.071%   0.106%   0.156%    0.25%   0.000%   0.000%   0.000%   0.000%
+   weekend                           1434   0.037%   0.118%   0.170%    0.28%   0.000%   0.000%   0.000%   0.000%
+   holiday                           3519   0.028%   0.080%   0.132%    0.37%   0.028%   0.000%   0.000%   0.000%
+WEEX BTC (ctl) / all                 9838   0.051%   0.062%   0.081%    0.51%   0.020%   0.010%   0.000%   0.000%
+   rth                               1138   0.047%   0.059%   0.078%    0.16%   0.000%   0.000%   0.000%   0.000%
+   ext                               2040   0.046%   0.060%   0.074%    0.13%   0.000%   0.000%   0.000%   0.000%
+   overnight                         1680   0.051%   0.062%   0.082%    0.24%   0.000%   0.000%   0.000%   0.000%
+   weekend                           1440   0.054%   0.064%   0.093%    0.26%   0.000%   0.000%   0.000%   0.000%
+   holiday                           3540   0.052%   0.063%   0.078%    0.51%   0.056%   0.028%   0.000%   0.000%
 
 [5m bars]
-market / session               bars      p50      p90      p99      max    >0.3%    >0.5%    >1.0%    >2.0%
-OKX ANT / all                  1967   0.102%   0.192%   0.366%    1.25%   1.983%   0.559%   0.102%   0.000%
-   rth                          227   0.130%   0.207%   0.538%    1.25%   3.965%   1.762%   0.441%   0.000%
-   ext                          408   0.125%   0.196%   0.251%    0.32%   0.490%   0.000%   0.000%   0.000%
-   overnight                    336   0.119%   0.189%   0.337%    1.00%   1.786%   0.298%   0.298%   0.000%
-   weekend                      288   0.072%   0.161%   0.515%    0.74%   3.819%   1.389%   0.000%   0.000%
-   holiday                      708   0.074%   0.182%   0.318%    0.56%   1.554%   0.282%   0.000%   0.000%
-KuCoin ANT / all               1742   0.143%   0.265%   0.470%    1.80%   5.511%   0.804%   0.057%   0.000%
-   rth                          216   0.104%   0.403%   0.522%    1.80%  15.741%   3.704%   0.463%   0.000%
-   ext                          373   0.120%   0.226%   0.318%    0.34%   2.145%   0.000%   0.000%   0.000%
-   overnight                    288   0.137%   0.253%   0.311%    0.75%   1.736%   0.347%   0.000%   0.000%
-   weekend                      259   0.154%   0.226%   0.542%    0.76%   5.405%   1.931%   0.000%   0.000%
-   holiday                      606   0.160%   0.273%   0.375%    0.44%   5.776%   0.000%   0.000%   0.000%
-Gate ANT / all                 1967   0.042%   0.081%   0.140%    1.10%   0.102%   0.051%   0.051%   0.000%
-   rth                          227   0.055%   0.107%   0.217%    0.34%   0.441%   0.000%   0.000%   0.000%
-   ext                          408   0.052%   0.083%   0.119%    0.21%   0.000%   0.000%   0.000%   0.000%
-   overnight                    336   0.053%   0.099%   0.140%    1.10%   0.298%   0.298%   0.298%   0.000%
-   weekend                      288   0.034%   0.057%   0.116%    0.19%   0.000%   0.000%   0.000%   0.000%
-   holiday                      708   0.034%   0.060%   0.100%    0.17%   0.000%   0.000%   0.000%   0.000%
-OKX BTC (ctl) / all            1967   0.051%   0.066%   0.125%    0.29%   0.000%   0.000%   0.000%   0.000%
-   rth                          227   0.047%   0.061%   0.089%    0.12%   0.000%   0.000%   0.000%   0.000%
-   ext                          408   0.048%   0.062%   0.084%    0.13%   0.000%   0.000%   0.000%   0.000%
-   overnight                    336   0.052%   0.066%   0.117%    0.16%   0.000%   0.000%   0.000%   0.000%
-   weekend                      288   0.052%   0.067%   0.124%    0.19%   0.000%   0.000%   0.000%   0.000%
-   holiday                      708   0.053%   0.069%   0.135%    0.29%   0.000%   0.000%   0.000%   0.000%
-KuCoin BTC (ctl) / all         1940   0.052%   0.113%   0.251%    0.62%   0.670%   0.052%   0.000%   0.000%
-   rth                          227   0.045%   0.097%   0.207%    0.35%   0.441%   0.000%   0.000%   0.000%
-   ext                          408   0.080%   0.151%   0.391%    0.62%   2.696%   0.245%   0.000%   0.000%
-   overnight                    336   0.075%   0.115%   0.169%    0.24%   0.000%   0.000%   0.000%   0.000%
-   weekend                      282   0.040%   0.117%   0.171%    0.28%   0.000%   0.000%   0.000%   0.000%
-   holiday                      687   0.034%   0.085%   0.162%    0.37%   0.146%   0.000%   0.000%   0.000%
+market / session                     bars      p50      p90      p99      max    >0.3%    >0.5%    >1.0%    >2.0%
+OKX ANT / all                        1967   0.102%   0.192%   0.366%    1.25%   1.983%   0.559%   0.102%   0.000%
+   rth                                227   0.130%   0.207%   0.538%    1.25%   3.965%   1.762%   0.441%   0.000%
+   ext                                408   0.125%   0.196%   0.251%    0.32%   0.490%   0.000%   0.000%   0.000%
+   overnight                          336   0.119%   0.189%   0.337%    1.00%   1.786%   0.298%   0.298%   0.000%
+   weekend                            288   0.072%   0.161%   0.515%    0.74%   3.819%   1.389%   0.000%   0.000%
+   holiday                            708   0.074%   0.182%   0.318%    0.56%   1.554%   0.282%   0.000%   0.000%
+KuCoin ANT / all                     1742   0.143%   0.265%   0.470%    1.80%   5.511%   0.804%   0.057%   0.000%
+   rth                                216   0.104%   0.403%   0.522%    1.80%  15.741%   3.704%   0.463%   0.000%
+   ext                                373   0.120%   0.226%   0.318%    0.34%   2.145%   0.000%   0.000%   0.000%
+   overnight                          288   0.137%   0.253%   0.311%    0.75%   1.736%   0.347%   0.000%   0.000%
+   weekend                            259   0.154%   0.226%   0.542%    0.76%   5.405%   1.931%   0.000%   0.000%
+   holiday                            606   0.160%   0.273%   0.375%    0.44%   5.776%   0.000%   0.000%   0.000%
+Gate ANT / all                       1967   0.042%   0.081%   0.140%    1.10%   0.102%   0.051%   0.051%   0.000%
+   rth                                227   0.055%   0.107%   0.217%    0.34%   0.441%   0.000%   0.000%   0.000%
+   ext                                408   0.052%   0.083%   0.119%    0.21%   0.000%   0.000%   0.000%   0.000%
+   overnight                          336   0.053%   0.099%   0.140%    1.10%   0.298%   0.298%   0.298%   0.000%
+   weekend                            288   0.034%   0.057%   0.116%    0.19%   0.000%   0.000%   0.000%   0.000%
+   holiday                            708   0.034%   0.060%   0.100%    0.17%   0.000%   0.000%   0.000%   0.000%
+WEEX ANT / all                       1967   0.013%   0.025%   0.038%    0.29%   0.000%   0.000%   0.000%   0.000%
+   rth                                227   0.013%   0.026%   0.070%    0.13%   0.000%   0.000%   0.000%   0.000%
+   ext                                408   0.013%   0.021%   0.034%    0.06%   0.000%   0.000%   0.000%   0.000%
+   overnight                          336   0.013%   0.020%   0.034%    0.29%   0.000%   0.000%   0.000%   0.000%
+   weekend                            288   0.006%   0.013%   0.026%    0.03%   0.000%   0.000%   0.000%   0.000%
+   holiday                            708   0.019%   0.025%   0.032%    0.04%   0.000%   0.000%   0.000%   0.000%
+WEEX ANT vs OKX idx / all            1967   0.097%   0.178%   0.352%    0.76%   1.373%   0.458%   0.000%   0.000%
+   rth                                227   0.116%   0.175%   0.350%    0.76%   1.762%   1.322%   0.000%   0.000%
+   ext                                408   0.117%   0.182%   0.226%    0.28%   0.000%   0.000%   0.000%   0.000%
+   overnight                          336   0.122%   0.184%   0.312%    0.72%   1.488%   0.298%   0.000%   0.000%
+   weekend                            288   0.066%   0.161%   0.469%    0.72%   3.472%   1.042%   0.000%   0.000%
+   holiday                            708   0.069%   0.172%   0.289%    0.55%   1.130%   0.282%   0.000%   0.000%
+WEEX ANT vs OKX last / all           1967   0.013%   0.032%   0.057%    0.12%   0.000%   0.000%   0.000%   0.000%
+   rth                                227   0.013%   0.037%   0.051%    0.06%   0.000%   0.000%   0.000%   0.000%
+   ext                                408   0.007%   0.029%   0.058%    0.08%   0.000%   0.000%   0.000%   0.000%
+   overnight                          336   0.013%   0.029%   0.045%    0.06%   0.000%   0.000%   0.000%   0.000%
+   weekend                            288   0.013%   0.032%   0.044%    0.06%   0.000%   0.000%   0.000%   0.000%
+   holiday                            708   0.013%   0.038%   0.057%    0.12%   0.000%   0.000%   0.000%   0.000%
+KuCoin ANT vs OKX last / all         1742   0.090%   0.168%   0.365%    1.70%   2.468%   0.115%   0.057%   0.000%
+   rth                                216   0.025%   0.310%   0.433%    1.70%  11.574%   0.926%   0.463%   0.000%
+   ext                                373   0.054%   0.133%   0.189%    0.22%   0.000%   0.000%   0.000%   0.000%
+   overnight                          288   0.058%   0.157%   0.190%    0.22%   0.000%   0.000%   0.000%   0.000%
+   weekend                            259   0.102%   0.145%   0.171%    0.22%   0.000%   0.000%   0.000%   0.000%
+   holiday                            606   0.108%   0.188%   0.352%    0.46%   2.970%   0.000%   0.000%   0.000%
+WEEX BTC vs OKX last (ctl) / all     1967   0.005%   0.014%   0.027%    0.19%   0.000%   0.000%   0.000%   0.000%
+   rth                                227   0.004%   0.014%   0.032%    0.06%   0.000%   0.000%   0.000%   0.000%
+   ext                                408   0.006%   0.016%   0.029%    0.03%   0.000%   0.000%   0.000%   0.000%
+   overnight                          336   0.004%   0.013%   0.021%    0.06%   0.000%   0.000%   0.000%   0.000%
+   weekend                            288   0.003%   0.012%   0.019%    0.05%   0.000%   0.000%   0.000%   0.000%
+   holiday                            708   0.005%   0.014%   0.026%    0.19%   0.000%   0.000%   0.000%   0.000%
+OKX BTC (ctl) / all                  1967   0.051%   0.066%   0.125%    0.29%   0.000%   0.000%   0.000%   0.000%
+   rth                                227   0.047%   0.061%   0.089%    0.12%   0.000%   0.000%   0.000%   0.000%
+   ext                                408   0.048%   0.062%   0.084%    0.13%   0.000%   0.000%   0.000%   0.000%
+   overnight                          336   0.052%   0.066%   0.117%    0.16%   0.000%   0.000%   0.000%   0.000%
+   weekend                            288   0.052%   0.067%   0.124%    0.19%   0.000%   0.000%   0.000%   0.000%
+   holiday                            708   0.053%   0.069%   0.135%    0.29%   0.000%   0.000%   0.000%   0.000%
+KuCoin BTC (ctl) / all               1940   0.052%   0.113%   0.251%    0.62%   0.670%   0.052%   0.000%   0.000%
+   rth                                227   0.045%   0.097%   0.207%    0.35%   0.441%   0.000%   0.000%   0.000%
+   ext                                408   0.080%   0.151%   0.391%    0.62%   2.696%   0.245%   0.000%   0.000%
+   overnight                          336   0.075%   0.115%   0.169%    0.24%   0.000%   0.000%   0.000%   0.000%
+   weekend                            282   0.040%   0.117%   0.171%    0.28%   0.000%   0.000%   0.000%   0.000%
+   holiday                            687   0.034%   0.085%   0.162%    0.37%   0.146%   0.000%   0.000%   0.000%
+WEEX BTC (ctl) / all                 1967   0.052%   0.065%   0.113%    0.51%   0.051%   0.051%   0.000%   0.000%
+   rth                                227   0.047%   0.060%   0.086%    0.11%   0.000%   0.000%   0.000%   0.000%
+   ext                                408   0.048%   0.062%   0.080%    0.11%   0.000%   0.000%   0.000%   0.000%
+   overnight                          336   0.052%   0.067%   0.114%    0.21%   0.000%   0.000%   0.000%   0.000%
+   weekend                            288   0.055%   0.067%   0.132%    0.26%   0.000%   0.000%   0.000%   0.000%
+   holiday                            708   0.054%   0.066%   0.113%    0.51%   0.141%   0.141%   0.000%   0.000%
 
 Largest 1m wicks beyond the reference (ANT markets; UTC; mark excess = mark beyond the same index edge, if mark is cached)
-  OKX ANT     2026-12-24T14:31 rth       up   wick  1.57%  last 161.95  ref 159.446  mark excess 0.30%
-  OKX ANT     2026-12-28T14:30 rth       down wick  1.37%  last 153.89  ref 156.002  mark excess 1.17%
-  OKX ANT     2026-12-23T14:30 rth       up   wick  1.05%  last 142.99  ref 141.498  mark excess 0.72%
-  OKX ANT     2026-12-24T07:49 overnight up   wick  1.00%  last 158.6  ref 157.026  mark excess 0.18%
-  OKX ANT     2026-12-22T14:30 rth       down wick  0.80%  last 142.21  ref 143.344  mark excess 0.48%
-  OKX ANT     2026-12-27T23:39 weekend   down wick  0.74%  last 155.07  ref 156.219  mark excess 0.71%
-  OKX ANT     2026-12-25T10:41 holiday   up   wick  0.61%  last 158.71  ref 157.745  mark excess 0.52%
-  OKX ANT     2026-12-22T18:42 rth       up   wick  0.60%  last 138.48  ref 137.66  mark excess 0.07%
-  KuCoin ANT  2026-12-24T16:27 rth       down wick  1.84%  last 157.532  ref 160.438
-  KuCoin ANT  2026-12-23T17:04 rth       down wick  0.79%  last 149.83  ref 151.012
-  KuCoin ANT  2026-12-27T23:39 weekend   down wick  0.76%  last 154.995  ref 156.18
-  KuCoin ANT  2026-12-24T07:49 overnight up   wick  0.75%  last 158.196  ref 157.014
-  KuCoin ANT  2026-12-23T17:52 rth       down wick  0.61%  last 151.546  ref 152.471
-  KuCoin ANT  2026-12-23T14:30 rth       up   wick  0.61%  last 142.91  ref 142.047
-  KuCoin ANT  2026-12-27T23:11 weekend   down wick  0.61%  last 155.874  ref 156.819
-  KuCoin ANT  2026-12-23T19:29 rth       down wick  0.61%  last 151.264  ref 152.181
-  Gate ANT    2026-12-24T07:49 overnight up   wick  1.10%  last 158.8  ref 157.075  mark excess -0.01%
+  OKX ANT             2026-12-24T14:31 rth       up   wick  1.57%  last 161.95  ref 159.446  mark excess 0.30%
+  OKX ANT             2026-12-28T14:30 rth       down wick  1.37%  last 153.89  ref 156.002  mark excess 1.17%
+  OKX ANT             2026-12-23T14:30 rth       up   wick  1.05%  last 142.99  ref 141.498  mark excess 0.72%
+  OKX ANT             2026-12-24T07:49 overnight up   wick  1.00%  last 158.6  ref 157.026  mark excess 0.18%
+  OKX ANT             2026-12-22T14:30 rth       down wick  0.80%  last 142.21  ref 143.344  mark excess 0.48%
+  OKX ANT             2026-12-27T23:39 weekend   down wick  0.74%  last 155.07  ref 156.219  mark excess 0.71%
+  OKX ANT             2026-12-25T10:41 holiday   up   wick  0.61%  last 158.71  ref 157.745  mark excess 0.52%
+  OKX ANT             2026-12-22T18:42 rth       up   wick  0.60%  last 138.48  ref 137.66  mark excess 0.07%
+  KuCoin ANT          2026-12-24T16:27 rth       down wick  1.84%  last 157.532  ref 160.438
+  KuCoin ANT          2026-12-23T17:04 rth       down wick  0.79%  last 149.83  ref 151.012
+  KuCoin ANT          2026-12-27T23:39 weekend   down wick  0.76%  last 154.995  ref 156.18
+  KuCoin ANT          2026-12-24T07:49 overnight up   wick  0.75%  last 158.196  ref 157.014
+  KuCoin ANT          2026-12-23T17:52 rth       down wick  0.61%  last 151.546  ref 152.471
+  KuCoin ANT          2026-12-23T14:30 rth       up   wick  0.61%  last 142.91  ref 142.047
+  KuCoin ANT          2026-12-27T23:11 weekend   down wick  0.61%  last 155.874  ref 156.819
+  KuCoin ANT          2026-12-23T19:29 rth       down wick  0.61%  last 151.264  ref 152.181
+  Gate ANT            2026-12-24T07:49 overnight up   wick  1.10%  last 158.8  ref 157.075  mark excess -0.01%
+  WEEX ANT vs OKX idx 2026-12-28T14:30 rth       down wick  1.31%  last 153.99  ref 156.002  mark excess 1.29%
+  WEEX ANT vs OKX idx 2026-12-24T14:31 rth       up   wick  1.02%  last 161.07  ref 159.446  mark excess 0.96%
+  WEEX ANT vs OKX idx 2026-12-23T14:30 rth       up   wick  1.01%  last 142.93  ref 141.498  mark excess 0.98%
+  WEEX ANT vs OKX idx 2026-12-22T14:30 rth       down wick  0.76%  last 142.26  ref 143.344  mark excess 0.75%
+  WEEX ANT vs OKX idx 2026-12-24T07:49 overnight up   wick  0.72%  last 158.16  ref 157.026  mark excess 0.57%
+  WEEX ANT vs OKX idx 2026-12-27T23:39 weekend   down wick  0.72%  last 155.1  ref 156.219  mark excess 0.72%
+  WEEX ANT vs OKX idx 2026-12-25T10:42 holiday   up   wick  0.57%  last 158.7  ref 157.793  mark excess 0.57%
+  WEEX ANT vs OKX idx 2026-12-28T00:13 weekend   down wick  0.52%  last 155.12  ref 155.931  mark excess 0.50%
+  KuCoin ANT vs OKX last 2026-12-24T16:27 rth       down wick  1.74%  last 157.532  ref 160.27
+  KuCoin ANT vs OKX last 2026-12-23T17:04 rth       down wick  0.67%  last 149.83  ref 150.83
+  KuCoin ANT vs OKX last 2026-12-23T17:50 rth       down wick  0.58%  last 151.596  ref 152.48
+  KuCoin ANT vs OKX last 2026-12-23T19:31 rth       down wick  0.53%  last 151.3  ref 152.1
+  KuCoin ANT vs OKX last 2026-12-23T19:53 rth       down wick  0.52%  last 151.674  ref 152.47
+  KuCoin ANT vs OKX last 2026-12-23T19:12 rth       down wick  0.52%  last 151.111  ref 151.9
+  KuCoin ANT vs OKX last 2026-12-23T18:21 rth       down wick  0.51%  last 151.129  ref 151.9
 
 Cross-venue coincidence: share of one venue's ≥0.5% wick events where another ANT venue also wicked ≥0.3% beyond its own index,
 same side, within ±2 minutes (a venue-specific push should mostly NOT show up elsewhere). Random = same test at random minutes.
-  OKX ANT     events seen on KuCoin ANT : 8/10 (80%)  random minutes 4.3%
-  OKX ANT     events seen on Gate ANT   : 2/10 (20%)  random minutes 0.2%
-  KuCoin ANT  events seen on OKX ANT    : 6/20 (30%)  random minutes 1.5%
-  KuCoin ANT  events seen on Gate ANT   : 1/20 (5%)  random minutes 0.1%
-  Gate ANT    events seen on OKX ANT    : 1/1 (100%)  random minutes 1.4%
-  Gate ANT    events seen on KuCoin ANT : 1/1 (100%)  random minutes 4.7%
+  OKX ANT             events seen on KuCoin ANT         : 8/10 (80%)  random minutes 4.3%
+  OKX ANT             events seen on Gate ANT           : 2/10 (20%)  random minutes 0.2%
+  OKX ANT             events seen on WEEX ANT vs OKX idx: 9/10 (90%)  random minutes 1.1%
+  KuCoin ANT          events seen on OKX ANT            : 6/20 (30%)  random minutes 1.7%
+  KuCoin ANT          events seen on Gate ANT           : 1/20 (5%)  random minutes 0.2%
+  KuCoin ANT          events seen on WEEX ANT vs OKX idx: 6/20 (30%)  random minutes 1.2%
+  Gate ANT            events seen on OKX ANT            : 1/1 (100%)  random minutes 1.2%
+  Gate ANT            events seen on KuCoin ANT         : 1/1 (100%)  random minutes 4.1%
+  Gate ANT            events seen on WEEX ANT vs OKX idx: 1/1 (100%)  random minutes 0.8%
+  WEEX ANT vs OKX idx events seen on OKX ANT            : 9/9 (100%)  random minutes 1.7%
+  WEEX ANT vs OKX idx events seen on KuCoin ANT         : 8/9 (89%)  random minutes 3.5%
+  WEEX ANT vs OKX idx events seen on Gate ANT           : 2/9 (22%)  random minutes 0.2%
 
 
