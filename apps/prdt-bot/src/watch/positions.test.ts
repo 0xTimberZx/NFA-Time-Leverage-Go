@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parsePosition, checkPosition, roughLiq, PositionBook, pathGrade, targetOdds, type Position } from "./positions.js";
+import { parsePosition, checkPosition, roughLiq, PositionBook, pathGrade, targetOdds, leverageWarning, SAFE_LEVERAGE, type Position } from "./positions.js";
 import { FadeWatcher, fadeWatchConfigFromEnv } from "./fadeWatch.js";
 import { TelegramInbox } from "./fadeReplies.js";
 import { AlertDispatcher } from "../alerts.js";
@@ -346,5 +346,27 @@ describe("liq: exchange's exact liquidation price", () => {
     await book.handle("liq 95500", 7, T0);
     expect(await book.handle("liq rough", 8, T0)).toContain("rough");
     expect(saved().liq).toBeUndefined();
+  });
+});
+
+describe("5x leverage warning", () => {
+  it("is silent at or under 5x and gives the liquidation room above it", () => {
+    expect(SAFE_LEVERAGE).toBe(5);
+    expect(leverageWarning(null)).toBeNull();
+    expect(leverageWarning(5)).toBeNull();
+    expect(leverageWarning(3)).toBeNull();
+    const w = leverageWarning(20)!;
+    expect(w).toMatch(/20x is above 5x: about a 4\.5% move/);
+    expect(w).toMatch(/At 5x it takes about 19\.5%/);
+  });
+  it("shows on logging, on raising, and says so when you come down to 5x", async () => {
+    const path = join(mkdtempSync(join(tmpdir(), "pos5x-")), "positions.json");
+    const book = new PositionBook(path, async () => [bar(0, 100_000)]);
+    expect(await book.handle("btc 5x long", 1, T0)).not.toContain("⚠️");
+    expect(await book.handle("raised btc leverage to 25x", 2, T0)).toMatch(/⚠️ 25x is above 5x/);
+    expect(await book.handle("reduced btc leverage to 10x", 3, T0)).toMatch(/still above 5x: about a 9\.5% move/);
+    expect(await book.handle("reduced btc leverage to 5x", 4, T0)).toContain("✅ 5x is at or under 5x");
+    const p2 = join(mkdtempSync(join(tmpdir(), "pos5x-")), "positions.json");
+    expect(await new PositionBook(p2, async () => [bar(0, 100_000)]).handle("eth 50x short", 1, T0)).toMatch(/⚠️ 50x is above 5x: about a 1\.5% move/);
   });
 });
