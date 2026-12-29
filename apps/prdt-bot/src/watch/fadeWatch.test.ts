@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { evaluateFadeSignal, FadeWatcher, scoreFadeCalls, type FadeCall, type FadeWatchConfig } from "./fadeWatch.js";
+import { evaluateFadeSignal, FadeWatcher, scoreFadeCalls, type FadeCall, type FadeWatchConfig, skipWeakLeadFrom } from "./fadeWatch.js";
 import { AlertDispatcher, type Alert, type AlertChannel } from "../alerts.js";
 import type { FadeParams } from "../analysis/fade.js";
 import type { Candle } from "../feed/binance.js";
@@ -103,6 +103,48 @@ describe("FadeWatcher", () => {
     n = 4;
     await w.tick(4 * BAR + 4000); // bar 3 is a setup too, but the bar-2 call runs to bar 4
     expect(ch.sent).toHaveLength(1);
+  });
+
+  it("weak-CORE skip: a 1.6% CORE drop is logged, not sent, and still blocks the next bar", async () => {
+    const { mkdtempSync, readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { tmpdir } = await import("node:os");
+    const dir = mkdtempSync(join(tmpdir(), "fadeweak-"));
+    // Bar 2: CORE −1.6% (weak); bar 3: CORE −3.2% from bar 1 (strong), inside the first call's hold.
+    const s = { COREUSDT: candles([100, 100, 98.4, 96.8]), BTCUSDT: candles([100, 100, 99.5, 99]) };
+    const ch = new Capture();
+    let n = 3;
+    const cfg = { lead: "COREUSDT", targets: ["BTCUSDT"], interval: "5m" as const, params: P, maxLateSec: 120, wakeOffsetSec: 3, statePath: null, journalPath: null, outcomesPath: null, reviewsPath: null, backtestBlowoutRate: {}, backtest: {}, breakeven: 0.526, shadowRules: [], shadowJournalPath: join(dir, "shadow.jsonl"), confidence: { window: 50, minSettled: 50, upAt: 0.55, downBelow: 0.526 }, sandwich: { enabled: false, dipPct: 0.002, withinMin: 15 }, sandwichesPath: null, confirm: null, nyOpenCaution: false, skipWeakLead: 0.0167 };
+    const w = new FadeWatcher(cfg, new AlertDispatcher([ch]), async (symbol) => s[symbol as keyof typeof s].slice(0, n));
+    await w.tick(3 * BAR + 4000);
+    expect(ch.sent).toHaveLength(0);
+    const row = JSON.parse(readFileSync(join(dir, "shadow.jsonl"), "utf8").trim());
+    expect(row.rule).toBe("weak-lead");
+    expect(row.leadPct).toBeCloseTo(-0.016, 6);
+    n = 4;
+    await w.tick(4 * BAR + 4000); // the stronger bar-3 setup is inside the skipped call's hold: no late re-fire
+    expect(ch.sent).toHaveLength(0);
+  });
+
+  it("weak-CORE skip off (0) sends the same 1.6% call", async () => {
+    const s = { COREUSDT: candles([100, 100, 98.4]), BTCUSDT: candles([100, 100, 99.5]) };
+    const ch = new Capture();
+    const w = new FadeWatcher(
+      { lead: "COREUSDT", targets: ["BTCUSDT"], interval: "5m", params: P, maxLateSec: 120, wakeOffsetSec: 3, statePath: null, journalPath: null, outcomesPath: null, reviewsPath: null, backtestBlowoutRate: {}, backtest: {}, breakeven: 0.526, shadowRules: [], shadowJournalPath: null, confidence: { window: 50, minSettled: 50, upAt: 0.55, downBelow: 0.526 }, sandwich: { enabled: false, dipPct: 0.002, withinMin: 15 }, sandwichesPath: null, confirm: null, nyOpenCaution: false, skipWeakLead: 0 },
+      new AlertDispatcher([ch]),
+      async (symbol) => s[symbol as keyof typeof s]
+    );
+    await w.tick(3 * BAR + 4000);
+    expect(ch.sent).toHaveLength(1);
+  });
+
+  it("reads FADE_SKIP_WEAK_LEAD", () => {
+    expect(skipWeakLeadFrom(undefined)).toBeCloseTo(0.0167, 6);
+    expect(skipWeakLeadFrom("1.6")).toBeCloseTo(0.016, 6);
+    expect(skipWeakLeadFrom("1.67%")).toBeCloseTo(0.0167, 6);
+    expect(skipWeakLeadFrom("off")).toBe(0);
+    expect(skipWeakLeadFrom("0")).toBe(0);
+    expect(skipWeakLeadFrom("banana")).toBeCloseTo(0.0167, 6);
   });
 
   it("skips a setup it found too late to be the tested trade", async () => {
