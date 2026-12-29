@@ -246,6 +246,24 @@ export const describe = (p: Position): string =>
 const gain = (p: Position, px: number): number => (p.side === "LONG" ? px / p.entry - 1 : 1 - px / p.entry);
 
 /** One look at a position with the 1m bars since it was last checked. */
+/**
+ * Above this leverage, logging or raising a position gets a warning. At 5x, a ~19% move
+ * (after ~0.5% maintenance margin) liquidates; most positions that later came back
+ * swung well under that first. At 20x+ an ordinary 2–5% wick is enough.
+ */
+export const SAFE_LEVERAGE = 5;
+
+/** One-line warning for leverage above SAFE_LEVERAGE; null at or under it. */
+export function leverageWarning(leverage: number | null): string | null {
+  if (leverage === null || leverage <= SAFE_LEVERAGE) return null;
+  const room = (l: number) => Math.max(0, 100 / l - 0.5).toFixed(1);
+  return (
+    `⚠️ ${leverage}x is above ${SAFE_LEVERAGE}x: about a ${room(leverage)}% move against you liquidates it. ` +
+    `At ${SAFE_LEVERAGE}x it takes about ${room(SAFE_LEVERAGE)}%, room for a normal swing to come back. ` +
+    `Same margin at ${SAFE_LEVERAGE}x means a smaller position, not more cash. Adding to a loser moves liquidation closer.`
+  );
+}
+
 /** At this leverage and above, warnings start at 20% of the way and can suggest a cover bet. */
 export const COVER_MIN_LEVERAGE = 80;
 
@@ -599,6 +617,10 @@ export class PositionBook {
       const px = await this.price(p.asset);
       const verb = m.leverage < was ? "Reduced" : m.leverage > was ? "Raised" : "Kept";
       const parts = [`🔧 ${verb}: ${p.asset} ${p.side} ${was}x → ${m.leverage}x, entry ${usd(p.entry)}.`];
+      const warnChange = leverageWarning(m.leverage);
+      if (warnChange !== null && m.leverage >= was) parts.push(warnChange);
+      else if (m.leverage <= SAFE_LEVERAGE && was > SAFE_LEVERAGE) parts.push(`✅ ${m.leverage}x is at or under ${SAFE_LEVERAGE}x.`);
+      else if (warnChange !== null) parts.push(`Better, but still above ${SAFE_LEVERAGE}x: about a ${Math.max(0, 100 / m.leverage - 0.5).toFixed(1)}% move liquidates it.`);
       if (liq !== null) parts.push(`Rough liquidation now ${usd(liq)} (a ${(100 / m.leverage).toFixed(1)}% move from entry)${px === null ? "" : `; ${p.asset} is ${usd(px)}`}. The real level depends on your exchange's margin and fees: send "liq 47120" with its new number. I'll warn you again at ${m.leverage >= COVER_MIN_LEVERAGE ? "20%, " : ""}halfway and at 80%.`);
       return parts.join("\n");
     }
@@ -623,6 +645,8 @@ export class PositionBook {
     const parts = [`📝 Logged${p.paper === true ? " (paper, not placed)" : ""}: ${describe(p)}${p.endsAt === null ? "" : `, ends ${hhmm(p.endsAt)} UTC`}.`];
     if (p.levOpen !== undefined) parts.push(`Leverage open: ${p.levOpen ? "yes" : "no"}, kept for your record ("record" to see it).`);
     if (liq !== null) parts.push(`Rough liquidation ${usd(liq)} (a ${(100 / p.leverage!).toFixed(1)}% move against you); the real one is closer because of fees and margin. I'll warn you at ${p.leverage! >= COVER_MIN_LEVERAGE ? "20%, " : ""}halfway and at 80%.`);
+    const warnOpen = leverageWarning(p.leverage);
+    if (warnOpen !== null) parts.push(warnOpen);
     if (p.leverage === null) parts.push("I'll tell you how it ended.");
     parts.push('Send "closed" when you\'re out.');
     return parts.join("\n");
