@@ -39,7 +39,7 @@ import { analyzeLeadLag, formatLeadLag, wilsonLower, DEFAULT_LEADLAG_PARAMS, typ
 import { analyzeFade, formatFade, DEFAULT_FADE_PARAMS, type FadeParams, type FadeSide } from "./analysis/fade.js";
 import { CLUSTER_NEAR, clusterGroup } from "./analysis/clusters.js";
 import { OI_FALL_PCT, oiGroup, oiTag } from "./analysis/oiTag.js";
-import { FadeWatcher, FadeJournal, NEAR_LOW_FILTER, SKIPPED_NOT_NEAR_LOW, TOP_OF_RANGE, confirmJoined, fadeWatchConfigFromEnv, inNyOpenWindow, isNearLowCall, isTopOfRange, scoreFadeCalls, type FadeCall } from "./watch/fadeWatch.js";
+import { FadeWatcher, FadeJournal, NEAR_LOW_FILTER, SKIPPED_NOT_NEAR_LOW, SKIPPED_WEAK_LEAD, TOP_OF_RANGE, confirmJoined, fadeWatchConfigFromEnv, inNyOpenWindow, isNearLowCall, isTopOfRange, scoreFadeCalls, type FadeCall } from "./watch/fadeWatch.js";
 import { AaveHealthMonitor, aaveConfigFrom } from "./watch/aaveHealthRun.js";
 import { FadeOutcomeLog, TelegramInbox, callKey, formatRecord, latestOutcomes, withAutoMissed, yourRecord } from "./watch/fadeReplies.js";
 import { SubscriberStore } from "./watch/subscribers.js";
@@ -1017,24 +1017,34 @@ async function cmdFadeWatch(flags: Map<string, string>): Promise<void> {
       else console.log("  Not proven: OI-falling calls don't clearly beat the rest.");
     }
     {
-      // Shadow "skip weak CORE dumps": what skipping CORE drops under 1.67% would have done.
-      // Nothing is skipped; this only splits the settled calls by the CORE move at the alert.
-      // reports/fade-core-threshold-2026-12-27.txt: the 1.50–1.67% bucket won 52.4% out-of-sample.
+      // Weak-CORE skip: calls under the line are not sent (logged to the shadow journal) once
+      // the skip is on; before that they were sent. Score both so the split stays complete.
       const SKIP_BELOW = 0.0167, PRDT_BE = 0.541;
-      const settled = calls.filter((c) => score.byCall[callKey(c)] !== undefined && Number.isFinite(c.leadPct));
-      const grp = (f: (d: number) => boolean) => {
-        const g = settled.filter((c) => f(Math.abs(c.leadPct)));
-        return { n: g.length, w: g.filter((c) => score.byCall[callKey(c)]).length };
+      const skipOn = (watchCfg.skipWeakLead ?? 0) > 0;
+      const heldWeak = new FadeJournal(watchCfg.shadowJournalPath ?? "./data/fade-shadow.jsonl").readAll().filter((c) => c.rule === SKIPPED_WEAK_LEAD);
+      const heldWeakScore = await scoreFadeCalls(heldWeak, Date.now(), priceAtSettle);
+      const wonW = (c: FadeCall): boolean | undefined => (c.rule === SKIPPED_WEAK_LEAD ? heldWeakScore.byCall : score.byCall)[callKey(c)];
+      const settled = [...calls, ...heldWeak].filter((c) => wonW(c) !== undefined && Number.isFinite(c.leadPct));
+      const grp = (f: (c: FadeCall) => boolean) => {
+        const g = settled.filter(f);
+        return { n: g.length, w: g.filter((c) => wonW(c)).length };
       };
-      const cut = grp((d) => d < SKIP_BELOW), cut16 = grp((d) => d < 0.016), kept = grp((d) => d >= SKIP_BELOW);
+      const cut = grp((c) => Math.abs(c.leadPct) < SKIP_BELOW), cut16 = grp((c) => Math.abs(c.leadPct) < 0.016), kept = grp((c) => Math.abs(c.leadPct) >= SKIP_BELOW);
+      const skippedSince = grp((c) => c.rule === SKIPPED_WEAK_LEAD);
       const ev = (g: { n: number; w: number }) => (g.n ? (cfg.payout - 1) * (g.w / g.n) - (1 - g.w / g.n) : 0);
       const line = (label: string, g: { n: number; w: number }) =>
         `  ${label.padEnd(34)} n=${String(g.n).padStart(4)}  ${g.n > 0 ? `win ${p(g.w / g.n)} (95% floor ${p(wilsonLower(g.w, g.n))}) · ${ev(g) >= 0 ? "+" : ""}${ev(g).toFixed(3)}/call` : "—"}`;
-      console.log(`\nShadow · skip weak CORE dumps (< 1.67%) — nothing is skipped, calls are only split by CORE's drop`);
-      console.log(line("CORE drop 1.50–1.67% (would skip)", cut));
+      console.log(skipOn
+        ? `\nWeak-CORE skip · ON — calls with CORE down less than ${((watchCfg.skipWeakLead ?? 0) * 100).toFixed(2)}% are not sent (logged and scored here)`
+        : `\nShadow · skip weak CORE dumps (< 1.67%) — OFF: nothing is skipped, calls are only split by CORE's drop`);
+      console.log(line("CORE drop 1.50–1.67% (skip)", cut));
       console.log(line("  of which 1.50–1.60%", cut16));
-      console.log(line("CORE drop ≥ 1.67% (would send)", kept));
-      if (cut.n < 150) console.log(`  Decide at 150 settled weak-dump calls (${cut.n} so far). Backtest out-of-sample: skip 52.4%, send 59.4%.`);
+      console.log(line("CORE drop ≥ 1.67% (sent)", kept));
+      if (skipOn) {
+        console.log(line("  skipped since the rule went on", skippedSince));
+        if (cut.n >= 150 && cut.w / cut.n >= PRDT_BE) console.log(`  Check: the skipped calls are at or above ${p(PRDT_BE)} — the skip may be costing money. Consider FADE_SKIP_WEAK_LEAD=off.`);
+        else console.log(`  Holding up while the skipped calls stay below ${p(PRDT_BE)} (backtest out-of-sample: skip 52.4%, send 59.4%).`);
+      } else if (cut.n < 150) console.log(`  Decide at 150 settled weak-dump calls (${cut.n} so far). Backtest out-of-sample: skip 52.4%, send 59.4%.`);
       else if (cut.w / cut.n < PRDT_BE && kept.w / Math.max(1, kept.n) > PRDT_BE)
         console.log(`  Switch candidate: weak dumps are below ${p(PRDT_BE)} and the rest above it. Turn on the skip rule.`);
       else console.log(`  Keep sending them: the weak dumps aren't clearly below ${p(PRDT_BE)}, or the rest isn't above it.`);

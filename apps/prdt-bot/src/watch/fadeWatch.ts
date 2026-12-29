@@ -230,6 +230,15 @@ export const TOP_OF_RANGE = { minPos: 0.8, backtest: 0.486 };
 
 /** Shadow-journal rule id for fade calls held back because they weren't near the 24h low. */
 export const SKIPPED_NOT_NEAR_LOW = "not-near-low";
+/** Shadow-journal rule for calls not sent because CORE fell less than `skipWeakLead`. */
+export const SKIPPED_WEAK_LEAD = "weak-lead";
+/**
+ * Weak-CORE skip (owner turned it on 2026-12-29): calls whose lead fell less than this
+ * are detected (and still lock the symbol for the hold, so the same dump can't re-fire
+ * later) but not sent. reports/fade-core-threshold-2026-12-27.txt: out-of-sample the
+ * 1.50–1.67% bucket won 52.4% vs 59.4% for the rest; live 50.5% (99) vs 62.9% (229).
+ */
+export const DEFAULT_SKIP_WEAK_LEAD = 0.0167;
 
 export function isTopOfRange(band: BandReading | null | undefined): boolean {
   return band !== null && band !== undefined && band.pos >= TOP_OF_RANGE.minPos;
@@ -376,6 +385,8 @@ export interface ShadowRule {
 }
 
 export interface FadeWatchConfig {
+  /** Don't send calls whose lead moved less than this (fraction; 0/undefined = send all). Logged to the shadow journal. */
+  skipWeakLead?: number;
   lead: string;
   targets: string[];
   interval: Interval;
@@ -1028,6 +1039,17 @@ export class FadeWatcher {
         console.log(`[fadewatch] ${symbol}: setup not sent — only near-low calls are sent (logged)`);
         continue;
       }
+      const weak = this.cfg.skipWeakLead ?? 0;
+      if (weak > 0 && Math.abs(sig.leadPct) < weak) {
+        // Not sent, but logged so --report keeps scoring what the skip avoided.
+        this.shadowJournal?.append({
+          ts: now, symbol, lead: this.cfg.lead, bet: sig.bet, barClose: sig.barClose, lateSec, signalClose: sig.signalClose,
+          alertPrice, settleAt: now + holdMs, holdMin, leadPct: sig.leadPct, ownPct: sig.ownPct, rule: SKIPPED_WEAK_LEAD,
+          ...(band === undefined ? {} : { band }),
+        });
+        console.log(`[fadewatch] ${symbol}: setup not sent — ${tagOf(this.cfg.lead)} fell ${(Math.abs(sig.leadPct) * 100).toFixed(2)}%, under the ${(weak * 100).toFixed(2)}% skip line (logged)`);
+        continue;
+      }
       const winMin = Math.round((this.cfg.params.windowBars * this.barMs) / 60_000);
       const bt = this.cfg.backtest[symbol];
       const tag = (x: string): string => x.replace(/USDT$/, "");
@@ -1408,6 +1430,8 @@ export function fadeWatchConfigFromEnv(opts: { lead: string; breakeven: number }
     // FADE_NEAR_LOW=tag (default) sends every call and marks the near-low ones,
     // =only sends near-low calls only, =off skips the check.
     nearLow: { ...NEAR_LOW_FILTER, mode: nearLowMode(raw("FADE_NEAR_LOW")) },
+    // FADE_SKIP_WEAK_LEAD: don't send calls whose lead fell less than this % (default 1.67; "off" or 0 sends all).
+    skipWeakLead: skipWeakLeadFrom(raw("FADE_SKIP_WEAK_LEAD")),
     // FADE_QUIET=off restores long alerts, "bet losing" warnings, review
     // replies and stage-change messages.
     quiet: (raw("FADE_QUIET") ?? "on").toLowerCase() !== "off",
@@ -1446,4 +1470,16 @@ function sleep(ms: number, keepGoing: () => boolean): Promise<void> {
     };
     check();
   });
+}
+
+const tagOf = (x: string): string => x.replace(/USDT$/, "");
+
+/** FADE_SKIP_WEAK_LEAD: a percent ("1.67"), "off"/"0" to send every call; unset = the default. */
+export function skipWeakLeadFrom(v: string | undefined): number {
+  if (v === undefined || v.trim() === "") return DEFAULT_SKIP_WEAK_LEAD;
+  if (/^(off|no|false|0+(\.0*)?)$/i.test(v.trim())) return 0;
+  const n = Number(v.trim().replace(/%$/, ""));
+  if (Number.isFinite(n) && n > 0 && n < 10) return n / 100;
+  console.warn(`[fadewatch] FADE_SKIP_WEAK_LEAD=${v} not understood (use a percent like 1.67, or off) — using ${(DEFAULT_SKIP_WEAK_LEAD * 100).toFixed(2)}%`);
+  return DEFAULT_SKIP_WEAK_LEAD;
 }
