@@ -10,5 +10,7 @@ data/*
 
 # Build output
 dist/
-# The rebuilt fade journal (alert times and prices only) is read by the fade-watch merge step.
+# Analysis reports stay local. The rebuilt fade journal (alert times and
+# prices only) is the exception: the fade-watch recovery step reads it.
+reports/*
 !reports/fade-journal-rebuilt.jsonl
