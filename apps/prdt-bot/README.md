@@ -1,4 +1,4 @@
-# prdt-bot — PeeperBot's PRDT Pro signal & backtest engine
+# prdt-bot — NFA-Time-Leverage-Go's PRDT Pro signal & backtest engine
 
 A selective trading-signal engine for the [PRDT Finance **Pro**](https://prdt.finance/pro)
 prediction market. It watches the same Binance price feed PRDT settles rounds
@@ -179,7 +179,7 @@ backtester and live engine both honor the per-trade window. **On the data so
 far, flat 15m beat adaptive**, so it's off by default; only enable it if a
 regime-split test proves a regime genuinely prefers a different window.
 
-## "Am I chasing?" pre-entry check (`peeperbot check`)
+## "Am I chasing?" pre-entry check (`nfatlg check`)
 
 A mirror for manual trades. The most common way to lose a short PRDT round is to
 enter *in the direction of an already-extended move* — buying strength right as
@@ -204,7 +204,7 @@ Same detector as `spike-fade`, used as a discipline check rather than a trader.
 It won't stop you — it just tells you, at the moment of temptation, whether
 you're buying a pop (bad timing) or a held dip (good timing).
 
-## Regime monitor (`peeperbot regime`)
+## Regime monitor (`nfatlg regime`)
 
 The macro heads-up — the opposite of the minute-timing game. It **mixes the two
 data sources**: BrokerForce's volatility-vs-norm regime (its whole purpose) for
@@ -228,7 +228,7 @@ BrokerForce is best-effort: without `BROKERFORCE_DATABASE_URL` (or for uncovered
 assets) it still runs the new-high/low half from the live feed. Thresholds are
 env-tunable (`REGIME_*`).
 
-## CORE-bottom watch (`peeperbot watch`)
+## CORE-bottom watch (`nfatlg watch`)
 
 A discretionary **shoulder-tap alert**, separate from the spike-fade trader. It
 encodes the thesis: *in a choppy-up market, CORE (tiny-cap alt canary) grinds a
@@ -256,7 +256,7 @@ it can't be win-rate-validated. It exists to bring *you* in at the moment your
 setup occurs; the trade decision stays yours. All thresholds are env-tunable
 (see `.env.example`).
 
-## Follow a trader's X calls (`peeperbot follow`)
+## Follow a trader's X calls (`nfatlg follow`)
 
 Watches a handle's X posts and pings you when he **opens a position**, so you
 can put on the same direction for your own horizon (default 12h). It never
@@ -291,7 +291,7 @@ https://x.com/ChentoTrades/status/...
 
 **The levels come from his post, the shelves come from the market.** Numbers he
 writes are normalized against spot (traders write `93.5` for `93,500`), then
-placed against the high-volume nodes from the same profiler `peeperbot vprofile`
+placed against the high-volume nodes from the same profiler `nfatlg vprofile`
 and the entry autopsy use. A level marked ◆ means his level and the market's
 volume magnet agree — that's the confluence worth acting on.
 
@@ -380,12 +380,12 @@ but the LP fee (~10% in the 2h–24h band, higher for shorter holds) and a fixed
 make money.** A 54% hit rate reads like winning and loses. Fees move — override
 `VENUE_LP_FEE` / `VENUE_PAYOUT` when the venue republishes them.
 
-### Does copying him actually work? (`peeperbot followreport`)
+### Does copying him actually work? (`nfatlg followreport`)
 
 The watcher reads his posts; it doesn't score him. So every call it surfaces is
 journaled as **pure intent** — direction, the strike price at alert time, when
 it settles — and outcomes are recomputed from price on every report run, never
-stored (the same convention `peeperbot log` / `autopsy` use).
+stored (the same convention `nfatlg log` / `autopsy` use).
 
 ```bash
 npm run bot:followreport            # calls you could execute — your actual P&L
@@ -481,7 +481,7 @@ An *empty* collection is the one exception: that's a quiet timeline and
 normalizes to no posts, which is the steady state once `XAPI_SINCE_PARAM` is
 working. `XSOURCE=file` replays a fixture with no key at all.
 
-## Fade the joint dump (`peeperbot fade`)
+## Fade the joint dump (`nfatlg fade`)
 
 The one CORE confluence that held up on data it was not picked from: CORE and a
 major dump together over 30 minutes → bet the major **bounces** over the next 30.
@@ -504,7 +504,7 @@ npm run bot:fade -- --days 540 --json
 - `--side pump` fades joint rises (bet DOWN). That side is weaker and only shows
   on BTC/ETH; `dump` is the default for a reason.
 
-### Live alerts (`peeperbot fadewatch`)
+### Live alerts (`nfatlg fadewatch`)
 
 Pings Telegram the moment the setup above is live on BTC or ETH. It never trades.
 
@@ -560,7 +560,7 @@ npm run bot:fadewatch -- --report   # score every past alert against price
   go to `data/fade-reviews.jsonl`; `--report` shows the live grade mix and warns
   if 3 of the last 10 calls were blowouts. `--review` grades past calls without
   sending anything.
-- **Shadow signal — Peeper 1.01**: candidate rules run alongside the real
+- **Shadow signal — Rule 1.01**: candidate rules run alongside the real
   alert on every 5m close, are journaled to `data/fade-shadow.jsonl` and scored
   in `--report`, but **never send anything**. A rule earns a real alert only
   once its live record backs up the backtest (judge at 100+ settled setups).
@@ -627,7 +627,7 @@ npm run bot:fadewatch -- --report   # score every past alert against price
   below breakeven, 5 above, on 10–50 calls each), so it is a caution, not a
   skip. About 6% of fade calls land there. Outputs:
   `reports/band-*-top-thirds.txt`.
-- **MSTR confirm — Peeper 1.02**: every alert also records how MSTR moved
+- **MSTR confirm — Rule 1.02**: every alert also records how MSTR moved
   over the same 30m window (OKX's MSTR perpetual; the feed falls back to the
   perpetual for symbols with no spot market). `--report` splits the live
   record into "MSTR joined the dump" (fell ≥ 0.3%) and "MSTR didn't".
@@ -665,7 +665,7 @@ npm run bot:fadewatch -- --report   # score every past alert against price
   workflow; stop it by cancelling the running job. It uses the same
   `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` secrets as the other watchers.
 
-## Aave health monitor (`peeperbot aave`)
+## Aave health monitor (`nfatlg aave`)
 
 Pings you before an Aave loan gets near liquidation. **Read-only:** it reads
 your account from the Aave v3 Pool over public RPC using your **public** wallet
@@ -693,7 +693,7 @@ npm run bot:aave -- --test                                                    # 
   ethereum, arbitrum, optimism, polygon, avalanche, base. Actions → Aave health →
   Run workflow with `status` prints your numbers; check they match the Aave app.
 
-### Imbalance callout (`peeperbot imbalance`)
+### Imbalance callout (`nfatlg imbalance`)
 
 At most **once in any 24 hours**, a heads-up when BTC or ETH starts moving fast
 into a fresh 4h or daily imbalance (a fair-value gap: candle 1's high below
@@ -717,7 +717,7 @@ npm run bot:imbalance -- --test     # sample Telegram callout
 - Env: `IMBALANCE_TARGETS`, `IMBALANCE_CAP_HOURS` (24), `IMBALANCE_PACE_ATR` (1.0),
   `IMBALANCE_OFF=1` to switch it off.
 
-## Trade BTC/ETH off a CORE pivot (`peeperbot pivotfollow`)
+## Trade BTC/ETH off a CORE pivot (`nfatlg pivotfollow`)
 
 Tests one plan: CORE prints a swing pivot, you wait 30 minutes, then hold BTC or
 ETH the same way for 35 minutes (pivot low → UP, pivot high → DOWN).
@@ -742,7 +742,7 @@ npm run bot:pivotfollow -- --days 180 --json
   run off the follow asset's *own* pivots. The wait-time sweep shows whether 30m
   is special or just one point on a flat line.
 
-## Does BTC follow CORE? (`peeperbot leadlag`)
+## Does BTC follow CORE? (`nfatlg leadlag`)
 
 Tests one plan: when CORE makes a directional 30-minute move, does BTC go the
 same way over the *next* 30 minutes — and does a fresh BTC pivot make it better?

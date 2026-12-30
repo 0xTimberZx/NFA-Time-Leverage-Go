@@ -1,9 +1,9 @@
 
-> peeperbot@0.0.0 bot:band
+> nfatlg@0.0.0 bot:band
 > npm run band --workspace=apps/prdt-bot -- --days 540 --json
 
 
-> @peeperbot/prdt-bot@0.0.0 band
+> @nfa-tlg/prdt-bot@0.0.0 band
 > tsx src/cli.ts band --days 540 --json
 
 [band] fetching 155520 × 5m bars each for COREUSDT, BTCUSDT, ETHUSDT…

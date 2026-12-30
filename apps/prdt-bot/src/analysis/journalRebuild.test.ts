@@ -9,17 +9,17 @@ const series = (start: number, closes: number[]): Candle[] =>
   closes.map((close, i) => ({ openTime: start + i * BAR, open: close, high: close, low: close, close, volume: 1, closeTime: start + (i + 1) * BAR - 1 }));
 
 const LOG = [
-  "2026-11-10T08:18:28.1766817Z 🔔 PeeperBot SIGNAL (dry-run)",
+  "2026-11-10T08:18:28.1766817Z 🔔 NFA-Time-Leverage-Go SIGNAL (dry-run)",
   "2026-11-10T08:18:28.1768217Z BTCUSDT · 30m · UP @ 0",
   "2026-11-10T08:18:28.1770011Z TEST — this is what a fade alert looks like.",
-  "2026-11-10T15:55:03.3410229Z 🔔 PeeperBot SIGNAL (dry-run)",
+  "2026-11-10T15:55:03.3410229Z 🔔 NFA-Time-Leverage-Go SIGNAL (dry-run)",
   "2026-11-10T15:55:03.3410685Z BTCUSDT · 30m · UP @ 73173.4",
   "2026-11-10T15:55:03.3411004Z confidence 56% · fade-watch",
   "2026-11-25T14:00:03.4000000Z [fadewatch] BTCUSDT: 5% up the 24h range → near the low",
   "2026-11-25T14:00:03.6501814Z 🔔 BTC — bet UP, 30 min @ 58,072",
   "2026-11-25T14:00:03.6502968Z Enter now · settles ~14:30 UTC (sent 3s after the close).",
-  "2026-11-25T14:00:04.0789402Z [fadewatch] BTCUSDT: MSTRUSDT -2.29% over the window (Peeper 1.02, recorded only)",
-  "2026-11-25T14:00:04.1000000Z [fadewatch] ETHUSDT: MSTRUSDT no data over the window (Peeper 1.02, recorded only)",
+  "2026-11-25T14:00:04.0789402Z [fadewatch] BTCUSDT: MSTRUSDT -2.29% over the window (Rule 1.02, recorded only)",
+  "2026-11-25T14:00:04.1000000Z [fadewatch] ETHUSDT: MSTRUSDT no data over the window (Rule 1.02, recorded only)",
   "2026-11-25T14:00:04.6501814Z 🔔 BTC — bet UP, 30 min @ 58,072",
 ].join("\n");
 

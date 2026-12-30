@@ -142,7 +142,7 @@ function computeFeatureSplits(real: PositionResolvedEvent[], events: JournalEven
 export function formatReport(r: PerformanceReport): string {
   const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
   const lines = [
-    "══════════ PeeperBot performance ══════════",
+    "══════════ NFA-Time-Leverage-Go performance ══════════",
     `payout ${r.payout}x   breakeven win-rate ${pct(r.breakevenWinRate)}`,
     "",
     "TAKEN TRADES",

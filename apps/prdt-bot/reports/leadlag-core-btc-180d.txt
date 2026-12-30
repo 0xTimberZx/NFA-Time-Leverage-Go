@@ -1,9 +1,9 @@
 
-> peeperbot@0.0.0 bot:leadlag
+> nfatlg@0.0.0 bot:leadlag
 > npm run leadlag --workspace=apps/prdt-bot -- --days 180 --json
 
 
-> @peeperbot/prdt-bot@0.0.0 leadlag
+> @nfa-tlg/prdt-bot@0.0.0 leadlag
 > tsx src/cli.ts leadlag --days 180 --json
 
 [leadlag] fetching 51840 × 5m bars each for COREUSDT and BTCUSDT…

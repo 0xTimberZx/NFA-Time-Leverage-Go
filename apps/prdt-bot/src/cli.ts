@@ -1,5 +1,5 @@
 #!/usr/bin/env -S tsx
-// PeeperBot CLI. Three subcommands:
+// NFA-Time-Leverage-Go CLI. Three subcommands:
 //   backtest  — simulate the strategy over historical Binance candles and print
 //               a full performance + counterfactual report.
 //   run       — start the live signal/alert loop (dry-run unless LIVE_TRADING).
@@ -959,7 +959,7 @@ async function cmdFadeWatch(flags: Map<string, string>): Promise<void> {
         console.log(`  Holding up: near-low calls are beating breakeven and the other calls.`);
       else console.log(`  Not holding up live: near-low calls aren't beating the rest the way the backtest did.`);
     }
-    // Peeper 1.02: did the confirm symbol (MSTR) join the dump? Recorded, never filtered.
+    // Rule 1.02: did the confirm symbol (MSTR) join the dump? Recorded, never filtered.
     const confirm = watchCfg.confirm;
     if (confirm !== null) {
       const settled = calls.filter((c) => score.byCall[callKey(c)] !== undefined);
@@ -972,7 +972,7 @@ async function cmdFadeWatch(flags: Map<string, string>): Promise<void> {
       const line = (label: string, g: { n: number; w: number }, bt: number) =>
         `  ${label.padEnd(30)} n=${String(g.n).padStart(4)}  ${g.n > 0 ? `win ${p(g.w / g.n)} (95% floor ${p(wilsonLower(g.w, g.n))})` : "—"}  · backtest ${p(bt)}`;
       const sym = confirm.symbol.replace(/USDT$/, "");
-      console.log(`\nPeeper 1.02 · ${sym} confirm — recorded on each alert, never filters`);
+      console.log(`\nRule 1.02 · ${sym} confirm — recorded on each alert, never filters`);
       console.log(line(`${sym} joined (≥ ${(confirm.joinPct * 100).toFixed(1)}% same way)`, yes, confirm.backtest.joined));
       console.log(line(`${sym} didn't join`, no, confirm.backtest.didnt));
       if (unknown.n > 0) console.log(`  ${unknown.n} settled call(s) with no ${sym} reading (alerted before 1.02, or no data)`);
@@ -2467,66 +2467,66 @@ async function main(): Promise<void> {
       break;
     default:
       console.log(
-        `PeeperBot — PRDT Pro signal & backtest engine\n\n` +
+        `NFA-Time-Leverage-Go — PRDT Pro signal & backtest engine\n\n` +
           `Usage:\n` +
-          `  peeperbot backtest [--symbol BTCUSDT] [--candles 5000] [--strategy NAME] [--stride N]\n` +
+          `  nfatlg backtest [--symbol BTCUSDT] [--candles 5000] [--strategy NAME] [--stride N]\n` +
           `                     [--fixture path.json] [--signal COREUSDT | --signal-fixture path.json]\n` +
-          `  peeperbot profile  [--symbol BTCUSDT] [--candles 20000] [--min-z 2.0] [--fixture path.json]\n` +
+          `  nfatlg profile  [--symbol BTCUSDT] [--candles 20000] [--min-z 2.0] [--fixture path.json]\n` +
           `                     # measure spike→pullback behavior per vol regime (tunes spike-fade)\n` +
-          `  peeperbot sweep    [--windows 5,10,15,20,30] [--symbol BTCUSDT] [--candles 20000] [--signal COREUSDT]\n` +
+          `  nfatlg sweep    [--windows 5,10,15,20,30] [--symbol BTCUSDT] [--candles 20000] [--signal COREUSDT]\n` +
           `                     # backtest across expiry windows to pick the best (no-lookahead)\n` +
           `                     # add --no-overlap (live-faithful) and/or --side UP|DOWN (one side only)\n` +
-          `  peeperbot run       # live signal/alert loop (dry-run unless LIVE_TRADING=true)\n` +
-          `  peeperbot watch     # CORE-bottom watch: alert to hunt a BTC reversal when CORE nears its 6-mo floor\n` +
-          `  peeperbot check     [--symbol BTCUSDT] [--side UP|DOWN]  # "am I chasing?" — pre-entry timing mirror\n` +
-          `  peeperbot regime    # macro monitor: BrokerForce regime shifts + new Core/BTC/ratio highs & lows\n` +
-          `  peeperbot track     --symbol HYPEUSDT --side short --entry 59.0 --time 2026-07-25T12:00:00Z [--days 7]\n` +
+          `  nfatlg run       # live signal/alert loop (dry-run unless LIVE_TRADING=true)\n` +
+          `  nfatlg watch     # CORE-bottom watch: alert to hunt a BTC reversal when CORE nears its 6-mo floor\n` +
+          `  nfatlg check     [--symbol BTCUSDT] [--side UP|DOWN]  # "am I chasing?" — pre-entry timing mirror\n` +
+          `  nfatlg regime    # macro monitor: BrokerForce regime shifts + new Core/BTC/ratio highs & lows\n` +
+          `  nfatlg track     --symbol HYPEUSDT --side short --entry 59.0 --time 2026-07-25T12:00:00Z [--days 7]\n` +
           `                     # forward "does price pin to my level?" test — your trade vs a random-entry control\n` +
-          `  peeperbot poswatch  --symbol BTCUSDT --side short --entry 64487 --limits 65780,66500,68000 --stop 69100\n` +
+          `  nfatlg poswatch  --symbol BTCUSDT --side short --entry 64487 --limits 65780,66500,68000 --stop 69100\n` +
           `                     # alert when price heads back into your position/limit zone (add --test to ping now)\n` +
           `                     # + profit give-back guard: --breakeven 64487 --profit 0.25 --giveback 0.5\n` +
-          `  peeperbot vprofile  [--symbol BTCUSDT] [--top 3]   # major volume nodes on 15m/4h/1d (JSON out)\n` +
-          `  peeperbot log       --dir UP|DOWN --entry 64364 --expiry 15 [--wall 64364] [--symbol BTCUSDT] [--time <UTC>]\n` +
+          `  nfatlg vprofile  [--symbol BTCUSDT] [--top 3]   # major volume nodes on 15m/4h/1d (JSON out)\n` +
+          `  nfatlg log       --dir UP|DOWN --entry 64364 --expiry 15 [--wall 64364] [--symbol BTCUSDT] [--time <UTC>]\n` +
           `                     # journal a PRDT trade you took (outcome is recomputed later, never stored)\n` +
-          `  peeperbot autopsy   [--json]   # score every logged trade: win/loss, %-in-loss, shorten?, pivot/breakout,\n` +
+          `  nfatlg autopsy   [--json]   # score every logged trade: win/loss, %-in-loss, shorten?, pivot/breakout,\n` +
           `                     #             session, vol-day + aggregate win rate sliced by each\n` +
-          `  peeperbot follow    [--handle ChentoTrades] [--horizon 12] [--floor 0.6] [--poll 120]\n` +
+          `  nfatlg follow    [--handle ChentoTrades] [--horizon 12] [--floor 0.6] [--poll 120]\n` +
           `                     # watch a trader's X posts; page you when he opens a position, with the\n` +
           `                     # levels he named placed against price + the high-volume shelves.\n` +
           `                     # --once for a cron tick · --test to ping your phone · --fixture f.json to replay\n` +
-          `  peeperbot leadlag   [--lead COREUSDT] [--follow BTCUSDT] [--days 60] [--skip-days N] [--window 30] [--min-move 1]\n` +
+          `  nfatlg leadlag   [--lead COREUSDT] [--follow BTCUSDT] [--days 60] [--skip-days N] [--window 30] [--min-move 1]\n` +
           `                     #   [--invert-lead]\n` +
           `                     # backtest: lead asset moves → does BTC follow one window later? (+BTC pivot filter)\n` +
-          `  peeperbot fade      [--lead COREUSDT] [--target BTCUSDT,ETHUSDT] [--days 180] [--side dump|pump|both]\n` +
+          `  nfatlg fade      [--lead COREUSDT] [--target BTCUSDT,ETHUSDT] [--days 180] [--side dump|pump|both]\n` +
           `                     #   [--window 30] [--hold 30] [--lead-move 1.5] [--own-move 0.15] [--skip-days 0] [--invert-lead]\n` +
           `                     # backtest: lead + major dumped together → bet the major bounces\n` +
-          `  peeperbot middle    [--days 540] [--skip-days N] [--target BTCUSDT,ETHUSDT] [--entries fade,clock]\n` +
-          `  peeperbot fadejournal --logs DIR [--out reports/fade-journal-rebuilt.jsonl]\n` +
-          `  peeperbot fadejournal --merge reports/fade-journal-rebuilt.jsonl [--into data/fade-journal.jsonl]\n` +
-          `  peeperbot postexpiry [--days 540] [--skip-days N] [--target BTCUSDT,ETHUSDT] [--logs DIR]\n` +
-          `  peeperbot hedge     [--days 540] [--skip-days N] [--target BTCUSDT,ETHUSDT] [--h 0,0.25,0.5,1,2,5] [--lev 5,10,25,50,100,400]\n` +
+          `  nfatlg middle    [--days 540] [--skip-days N] [--target BTCUSDT,ETHUSDT] [--entries fade,clock]\n` +
+          `  nfatlg fadejournal --logs DIR [--out reports/fade-journal-rebuilt.jsonl]\n` +
+          `  nfatlg fadejournal --merge reports/fade-journal-rebuilt.jsonl [--into data/fade-journal.jsonl]\n` +
+          `  nfatlg postexpiry [--days 540] [--skip-days N] [--target BTCUSDT,ETHUSDT] [--logs DIR]\n` +
+          `  nfatlg hedge     [--days 540] [--skip-days N] [--target BTCUSDT,ETHUSDT] [--h 0,0.25,0.5,1,2,5] [--lev 5,10,25,50,100,400]\n` +
           `                     # research: a leveraged perp opposite each fade call, closed at expiry — does it help?\n` +
-          `  peeperbot band     [--days 540] [--prox 0.2] [--tol 0.2] [--hours 24] [--hold 30]\n` +
+          `  nfatlg band     [--days 540] [--prox 0.2] [--tol 0.2] [--hours 24] [--hold 30]\n` +
           `                     # does the closer, retested 24h band edge pick the trade? (filter on fades + standalone)\n` +
-          `  peeperbot imbalance [--status | --once | --test] [--target BTCUSDT,ETHUSDT]\n` +
+          `  nfatlg imbalance [--status | --once | --test] [--target BTCUSDT,ETHUSDT]\n` +
           `                     # 4h/daily imbalance callout (max one per 24h; also runs inside fadewatch)\n` +
-          `  peeperbot aave     --address 0x… [--chain arbitrum,base] [--status | --once | --test] [--interval 5]\n` +
+          `  nfatlg aave     --address 0x… [--chain arbitrum,base] [--status | --once | --test] [--interval 5]\n` +
           `                     # Aave health-factor alerts (read-only: public address, no keys)\n` +
-          `  peeperbot fadewatch [--target BTCUSDT,ETHUSDT] [--for 350] [--max-late 120]\n` +
+          `  nfatlg fadewatch [--target BTCUSDT,ETHUSDT] [--for 350] [--max-late 120]\n` +
           `                     # live: ping Telegram at the 5m close when CORE + BTC/ETH dumped together (bet UP 30m).\n` +
           `                     # --test to ping your phone · --report to score past alerts · --once for one check\n` +
           `                     # reply won / lost / missed to an alert in Telegram to log your own result\n` +
           `                     # after each call settles it replies with a review (clean win … complete blowout)\n` +
           `                     # --review grades past settled calls without messaging\n` +
           `                     # --report --shadow adds the shadow rules (quiet otherwise)\n` +
-          `  peeperbot pivotfollow [--lead COREUSDT] [--follow BTCUSDT,ETHUSDT] [--days 60] [--wait 30] [--hold 35] [--dir up|down]\n` +
+          `  nfatlg pivotfollow [--lead COREUSDT] [--follow BTCUSDT,ETHUSDT] [--days 60] [--wait 30] [--hold 35] [--dir up|down]\n` +
           `                     #   [--session london|ny|asia] [--skip-days 180]\n` +
           `                     # backtest: lead asset prints a pivot → wait → hold BTC/ETH the same way\n` +
-          `  peeperbot followreport [--all] [--journal path.jsonl]\n` +
+          `  nfatlg followreport [--all] [--journal path.jsonl]\n` +
           `                     # did copying him clear your venue's breakeven? win rate vs the fee-adjusted\n` +
           `                     # bar, sliced by asset / timeliness / parse confidence. --all includes calls\n` +
           `                     # you couldn't execute (judges him, not your P&L)\n` +
-          `  peeperbot report    # performance report from the journal\n\n` +
+          `  nfatlg report    # performance report from the journal\n\n` +
           `Strategies: ${listStrategies().join(", ")}\n`
       );
   }

@@ -6,11 +6,11 @@
 # could not be run; this is full history + each half instead. Runs made 2026-12-17 04:26-04:56 UTC.
 # Data: real OKX history-candles, nothing estimated. The "period" line below is the tool's own output.
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --target PUMPUSDT --days 521
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --target PUMPUSDT --days 521
 
 [fade] fetching 150048 × 5m bars each for COREUSDT, PUMPUSDT…

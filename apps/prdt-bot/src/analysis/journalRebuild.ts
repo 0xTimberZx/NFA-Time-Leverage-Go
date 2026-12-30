@@ -26,7 +26,7 @@ import type { FadeParams } from "./fade.js";
 const BAR = 5 * 60_000;
 const LOG_TS = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\s?(.*)$/;
 const NEW_ALERT = /🔔 ([A-Z0-9]+) — bet (UP|DOWN), (\d+) min @ ([\d,.]+)/;
-const OLD_HEAD = /🔔 PeeperBot SIGNAL/;
+const OLD_HEAD = /🔔 \S+ SIGNAL/;
 const OLD_BODY = /^([A-Z0-9]+) · (\d+)m · (UP|DOWN) @ ([\d.]+)/;
 const CONFIRM_LINE = /^\[fadewatch\] ([A-Z0-9]+): ([A-Z0-9]+) (no data|[+−-]?[\d.]+%) over the window/;
 const BAND_LINE = /^\[fadewatch\] ([A-Z0-9]+): (?:\d+% up the 24h range|24h band unknown)/;
@@ -42,7 +42,7 @@ export interface LoggedAlert {
   shownPrice: number;
   /** true = the old format, whose price is exact; false = rounded to the dollar. */
   exactPrice: boolean;
-  /** As logged; undefined = no confirm line (alerted before Peeper 1.02). */
+  /** As logged; undefined = no confirm line (alerted before Rule 1.02). */
   confirm?: { symbol: string; pct: number | null };
   /** The 24h-band check ran for this alert. */
   bandChecked: boolean;

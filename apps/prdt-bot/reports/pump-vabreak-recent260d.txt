@@ -6,11 +6,11 @@
 # could not be run; this is full history + each half instead. Runs made 2026-12-17 04:26-04:56 UTC.
 # Data: real OKX history-candles, nothing estimated. The "period" line below is the tool's own output.
 
-> peeperbot@0.0.0 bot:vabreak
+> nfatlg@0.0.0 bot:vabreak
 > npm run vabreak --workspace=apps/prdt-bot -- --target PUMPUSDT --days 260
 
 
-> @peeperbot/prdt-bot@0.0.0 vabreak
+> @nfa-tlg/prdt-bot@0.0.0 vabreak
 > tsx src/cli.ts vabreak --target PUMPUSDT --days 260
 
 [vabreak] fetching 74880 × 5m bars for PUMPUSDT…

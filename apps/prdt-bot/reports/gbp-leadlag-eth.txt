@@ -57,11 +57,11 @@
 
 ################ W=15m · full (--days 104) ################
 
-> peeperbot@0.0.0 bot:leadlag
+> nfatlg@0.0.0 bot:leadlag
 > npm run leadlag --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 15 --min-move 0.04 --sweep 0.02,0.03,0.04,0.06,0.08,0.10 --days 104
 
 
-> @peeperbot/prdt-bot@0.0.0 leadlag
+> @nfa-tlg/prdt-bot@0.0.0 leadlag
 > tsx src/cli.ts leadlag --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 15 --min-move 0.04 --sweep 0.02,0.03,0.04,0.06,0.08,0.10 --days 104
 
 [leadlag] fetching 9984 × 15m bars each for GBPUSDUSDT and ETHUSDT…
@@ -125,11 +125,11 @@ By lead-move size (win rate, breakeven 52.6%)
 
 ################ W=15m · older-half (--days 52 --skip-days 52) ################
 
-> peeperbot@0.0.0 bot:leadlag
+> nfatlg@0.0.0 bot:leadlag
 > npm run leadlag --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 15 --min-move 0.04 --sweep 0.02,0.03,0.04,0.06,0.08,0.10 --days 52 --skip-days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 leadlag
+> @nfa-tlg/prdt-bot@0.0.0 leadlag
 > tsx src/cli.ts leadlag --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 15 --min-move 0.04 --sweep 0.02,0.03,0.04,0.06,0.08,0.10 --days 52 --skip-days 52
 
 [leadlag] fetching 4992 × 15m bars each for GBPUSDUSDT and ETHUSDT…
@@ -193,11 +193,11 @@ By lead-move size (win rate, breakeven 52.6%)
 
 ################ W=15m · recent-half (--days 52) ################
 
-> peeperbot@0.0.0 bot:leadlag
+> nfatlg@0.0.0 bot:leadlag
 > npm run leadlag --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 15 --min-move 0.04 --sweep 0.02,0.03,0.04,0.06,0.08,0.10 --days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 leadlag
+> @nfa-tlg/prdt-bot@0.0.0 leadlag
 > tsx src/cli.ts leadlag --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 15 --min-move 0.04 --sweep 0.02,0.03,0.04,0.06,0.08,0.10 --days 52
 
 [leadlag] fetching 4992 × 15m bars each for GBPUSDUSDT and ETHUSDT…
@@ -261,11 +261,11 @@ By lead-move size (win rate, breakeven 52.6%)
 
 ################ W=30m · full (--days 104) ################
 
-> peeperbot@0.0.0 bot:leadlag
+> nfatlg@0.0.0 bot:leadlag
 > npm run leadlag --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 30 --min-move 0.06 --sweep 0.03,0.04,0.06,0.08,0.10,0.15 --days 104
 
 
-> @peeperbot/prdt-bot@0.0.0 leadlag
+> @nfa-tlg/prdt-bot@0.0.0 leadlag
 > tsx src/cli.ts leadlag --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 30 --min-move 0.06 --sweep 0.03,0.04,0.06,0.08,0.10,0.15 --days 104
 
 [leadlag] fetching 9984 × 15m bars each for GBPUSDUSDT and ETHUSDT…
@@ -329,11 +329,11 @@ By lead-move size (win rate, breakeven 52.6%)
 
 ################ W=30m · older-half (--days 52 --skip-days 52) ################
 
-> peeperbot@0.0.0 bot:leadlag
+> nfatlg@0.0.0 bot:leadlag
 > npm run leadlag --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 30 --min-move 0.06 --sweep 0.03,0.04,0.06,0.08,0.10,0.15 --days 52 --skip-days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 leadlag
+> @nfa-tlg/prdt-bot@0.0.0 leadlag
 > tsx src/cli.ts leadlag --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 30 --min-move 0.06 --sweep 0.03,0.04,0.06,0.08,0.10,0.15 --days 52 --skip-days 52
 
 [leadlag] fetching 4992 × 15m bars each for GBPUSDUSDT and ETHUSDT…
@@ -397,11 +397,11 @@ By lead-move size (win rate, breakeven 52.6%)
 
 ################ W=30m · recent-half (--days 52) ################
 
-> peeperbot@0.0.0 bot:leadlag
+> nfatlg@0.0.0 bot:leadlag
 > npm run leadlag --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 30 --min-move 0.06 --sweep 0.03,0.04,0.06,0.08,0.10,0.15 --days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 leadlag
+> @nfa-tlg/prdt-bot@0.0.0 leadlag
 > tsx src/cli.ts leadlag --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 30 --min-move 0.06 --sweep 0.03,0.04,0.06,0.08,0.10,0.15 --days 52
 
 [leadlag] fetching 4992 × 15m bars each for GBPUSDUSDT and ETHUSDT…
@@ -465,11 +465,11 @@ By lead-move size (win rate, breakeven 52.6%)
 
 ################ W=60m · full (--days 104) ################
 
-> peeperbot@0.0.0 bot:leadlag
+> nfatlg@0.0.0 bot:leadlag
 > npm run leadlag --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 60 --min-move 0.08 --sweep 0.04,0.06,0.08,0.10,0.15,0.20 --days 104
 
 
-> @peeperbot/prdt-bot@0.0.0 leadlag
+> @nfa-tlg/prdt-bot@0.0.0 leadlag
 > tsx src/cli.ts leadlag --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 60 --min-move 0.08 --sweep 0.04,0.06,0.08,0.10,0.15,0.20 --days 104
 
 [leadlag] fetching 9984 × 15m bars each for GBPUSDUSDT and ETHUSDT…
@@ -533,11 +533,11 @@ By lead-move size (win rate, breakeven 52.6%)
 
 ################ W=60m · older-half (--days 52 --skip-days 52) ################
 
-> peeperbot@0.0.0 bot:leadlag
+> nfatlg@0.0.0 bot:leadlag
 > npm run leadlag --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 60 --min-move 0.08 --sweep 0.04,0.06,0.08,0.10,0.15,0.20 --days 52 --skip-days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 leadlag
+> @nfa-tlg/prdt-bot@0.0.0 leadlag
 > tsx src/cli.ts leadlag --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 60 --min-move 0.08 --sweep 0.04,0.06,0.08,0.10,0.15,0.20 --days 52 --skip-days 52
 
 [leadlag] fetching 4992 × 15m bars each for GBPUSDUSDT and ETHUSDT…
@@ -601,11 +601,11 @@ By lead-move size (win rate, breakeven 52.6%)
 
 ################ W=60m · recent-half (--days 52) ################
 
-> peeperbot@0.0.0 bot:leadlag
+> nfatlg@0.0.0 bot:leadlag
 > npm run leadlag --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 60 --min-move 0.08 --sweep 0.04,0.06,0.08,0.10,0.15,0.20 --days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 leadlag
+> @nfa-tlg/prdt-bot@0.0.0 leadlag
 > tsx src/cli.ts leadlag --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 60 --min-move 0.08 --sweep 0.04,0.06,0.08,0.10,0.15,0.20 --days 52
 
 [leadlag] fetching 4992 × 15m bars each for GBPUSDUSDT and ETHUSDT…
@@ -669,11 +669,11 @@ By lead-move size (win rate, breakeven 52.6%)
 
 ################ W=120m · full (--days 104) ################
 
-> peeperbot@0.0.0 bot:leadlag
+> nfatlg@0.0.0 bot:leadlag
 > npm run leadlag --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 120 --min-move 0.12 --sweep 0.06,0.08,0.12,0.15,0.20,0.30 --days 104
 
 
-> @peeperbot/prdt-bot@0.0.0 leadlag
+> @nfa-tlg/prdt-bot@0.0.0 leadlag
 > tsx src/cli.ts leadlag --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 120 --min-move 0.12 --sweep 0.06,0.08,0.12,0.15,0.20,0.30 --days 104
 
 [leadlag] fetching 9984 × 15m bars each for GBPUSDUSDT and ETHUSDT…
@@ -737,11 +737,11 @@ By lead-move size (win rate, breakeven 52.6%)
 
 ################ W=120m · older-half (--days 52 --skip-days 52) ################
 
-> peeperbot@0.0.0 bot:leadlag
+> nfatlg@0.0.0 bot:leadlag
 > npm run leadlag --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 120 --min-move 0.12 --sweep 0.06,0.08,0.12,0.15,0.20,0.30 --days 52 --skip-days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 leadlag
+> @nfa-tlg/prdt-bot@0.0.0 leadlag
 > tsx src/cli.ts leadlag --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 120 --min-move 0.12 --sweep 0.06,0.08,0.12,0.15,0.20,0.30 --days 52 --skip-days 52
 
 [leadlag] fetching 4992 × 15m bars each for GBPUSDUSDT and ETHUSDT…
@@ -805,11 +805,11 @@ By lead-move size (win rate, breakeven 52.6%)
 
 ################ W=120m · recent-half (--days 52) ################
 
-> peeperbot@0.0.0 bot:leadlag
+> nfatlg@0.0.0 bot:leadlag
 > npm run leadlag --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 120 --min-move 0.12 --sweep 0.06,0.08,0.12,0.15,0.20,0.30 --days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 leadlag
+> @nfa-tlg/prdt-bot@0.0.0 leadlag
 > tsx src/cli.ts leadlag --lead GBPUSDUSDT --follow ETHUSDT --bar 15m --window 120 --min-move 0.12 --sweep 0.06,0.08,0.12,0.15,0.20,0.30 --days 52
 
 [leadlag] fetching 4992 × 15m bars each for GBPUSDUSDT and ETHUSDT…

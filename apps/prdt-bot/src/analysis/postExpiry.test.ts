@@ -108,10 +108,10 @@ describe("analyzePostExpiry", () => {
 
 describe("parseAlertLog", () => {
   const log = [
-    "2026-11-10T08:18:28.1766817Z 🔔 PeeperBot SIGNAL (dry-run)",
+    "2026-11-10T08:18:28.1766817Z 🔔 NFA-Time-Leverage-Go SIGNAL (dry-run)",
     "2026-11-10T08:18:28.1768217Z BTCUSDT · 30m · UP @ 0",
     "2026-11-10T08:18:28.1770011Z TEST — this is what a fade alert looks like.",
-    "2026-11-10T15:55:03.3410229Z 🔔 PeeperBot SIGNAL (dry-run)",
+    "2026-11-10T15:55:03.3410229Z 🔔 NFA-Time-Leverage-Go SIGNAL (dry-run)",
     "2026-11-10T15:55:03.3410685Z BTCUSDT · 30m · UP @ 73173.4",
     "2026-11-10T15:55:03.3411004Z confidence 56% · fade-watch",
     "2026-12-22T16:35:03.6085809Z 🔔 BTC — bet UP, 30 min @ 45,506",
