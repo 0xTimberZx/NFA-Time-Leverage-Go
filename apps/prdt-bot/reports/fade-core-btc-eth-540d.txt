@@ -1,9 +1,9 @@
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --days 540 --json
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --days 540 --json
 
 [fade] fetching 155520 × 5m bars each for COREUSDT, BTCUSDT, ETHUSDT…

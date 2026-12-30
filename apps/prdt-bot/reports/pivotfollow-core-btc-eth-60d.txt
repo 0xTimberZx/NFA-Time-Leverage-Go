@@ -1,9 +1,9 @@
 
-> peeperbot@0.0.0 bot:pivotfollow
+> nfatlg@0.0.0 bot:pivotfollow
 > npm run pivotfollow --workspace=apps/prdt-bot -- --days 60 --json
 
 
-> @peeperbot/prdt-bot@0.0.0 pivotfollow
+> @nfa-tlg/prdt-bot@0.0.0 pivotfollow
 > tsx src/cli.ts pivotfollow --days 60 --json
 
 [pivotfollow] fetching 17280 × 5m bars each for COREUSDT, BTCUSDT, ETHUSDT…

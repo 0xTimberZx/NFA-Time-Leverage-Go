@@ -402,7 +402,7 @@ export function formatBotRecord(results: readonly boolean[], lastAlertTs: number
 }
 
 export const WELCOME =
-  "👋 You're subscribed to the Binary Peeper fade alerts.\n\n" +
+  "👋 You're subscribed to the fade alerts.\n\n" +
   "Each alert is a bet idea for a 30-minute BTC or ETH up/down round on PRDT. You place the bet yourself: the bot never trades for you, and nothing here is financial advice. " +
   "Even the best setups lose about 4 times in 10, so size small.\n\n" +
   "Reply won, lost or missed under an alert to keep your own record.\n\n" +
@@ -442,7 +442,7 @@ export const STARS_PAYLOAD = "live-alerts-monthly-v1";
 const day = (t: number): string => new Date(t).toISOString().slice(0, 10);
 
 export const WELCOME_FREE =
-  "👋 You're subscribed to the Binary Peeper fade alerts — on the free tier.\n\n" +
+  "👋 You're subscribed to the fade alerts — on the free tier.\n\n" +
   "Free: a short result after each round settles, plus /record and /streak, so you can see how the calls do.\n" +
   "Live alerts (bet ideas for 30-minute BTC or ETH up/down rounds on PRDT, sent as they happen): /subscribe.\n\n" +
   "You place any bet yourself: the bot never trades for you. Nothing here is financial advice. Even the best setups lose about 4 times in 10.\n\n" +
@@ -469,7 +469,7 @@ export function alreadyLive(e: { until: number; paid: boolean }): string {
 }
 
 export const TERMS =
-  "📄 Terms — Binary Peeper live alerts\n\n" +
+  "📄 Terms — live fade alerts\n\n" +
   "1. What you buy: messages. Live bet ideas for 30-minute BTC/ETH up/down rounds, and any follow-up the bot sends about them, for 30 days per payment. Nothing else.\n" +
   "2. Not financial advice. The alerts are the output of an automated rule, not advice for your situation. You decide whether to bet, and how much.\n" +
   "3. The bot never trades for you and never asks for wallet keys, seed phrases or exchange logins. Anyone who does is not this bot.\n" +
@@ -497,7 +497,7 @@ export function paidThanks(until: number): string {
 }
 
 export const TRIAL_START =
-  "📣 News from Binary Peeper: live alerts are becoming a paid tier (Telegram Stars). " +
+  "📣 News: live alerts are becoming a paid tier (Telegram Stars). " +
   "Because you were here first, you keep live alerts free for the next 30 days. After that you'll get the free tier (a result after each round, plus /record) unless you /subscribe.";
 
 export function lapseNotice(wasPaid: boolean): string {

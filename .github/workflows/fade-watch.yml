@@ -19,7 +19,7 @@ name: Fade watch
 # the workflow. After a failure it retries, but gives up after 3 in a row so a
 # broken build cannot loop forever.
 #
-# Shadow (Peeper 1.01): candidate rules are evaluated on every close and
+# Shadow (Rule 1.01): candidate rules are evaluated on every close and
 # journaled to data/fade-shadow.jsonl, scored by --report, never alerted.
 # Set the FADE_SHADOW variable to "off" to stop them.
 #
@@ -27,7 +27,7 @@ name: Fade watch
 # weekdays carry a warning — the rule has been only breakeven there (52.7% vs
 # 57% elsewhere). FADE_NY_CAUTION=off removes it.
 #
-# Peeper 1.02: every alert also records MSTR's move over the same 30m window
+# Rule 1.02: every alert also records MSTR's move over the same 30m window
 # (OKX's MSTR perpetual). --report splits the live record by whether MSTR
 # joined the dump. Recorded only — alerts are unchanged. FADE_CONFIRM=off
 # disables it; FADE_CONFIRM_SYMBOL / FADE_CONFIRM_PCT (0.3) tune it.

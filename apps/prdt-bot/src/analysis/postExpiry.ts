@@ -388,13 +388,13 @@ export interface LiveAlert extends PostCall {
 
 const LOG_TS = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\s?(.*)$/;
 const NEW_ALERT = /🔔 ([A-Z0-9]+) — bet (UP|DOWN), (\d+) min @ ([\d,.]+)/;
-const OLD_HEAD = /🔔 PeeperBot SIGNAL/;
+const OLD_HEAD = /🔔 \S+ SIGNAL/;
 const OLD_BODY = /^([A-Z0-9]+) · (\d+)m · (UP|DOWN) @ ([\d.]+)/;
 
 /**
  * Pull the fade alerts out of GitHub Actions job logs. Two formats have been
  * used: "🔔 BTC — bet UP, 30 min @ 44,053" and the earlier
- * "🔔 PeeperBot SIGNAL (dry-run)" followed by "BTCUSDT · 30m · UP @ 73173.4".
+ * "🔔 NFA-Time-Leverage-Go SIGNAL (dry-run)" followed by "BTCUSDT · 30m · UP @ 73173.4".
  * Test pings (price 0 or a TEST line right after) are dropped. Duplicates
  * (same symbol, same 5m close) are merged. Only `holdMin` alerts are kept.
  */

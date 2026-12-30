@@ -287,7 +287,7 @@ export class TraderFollowWatcher {
       const price = last ? last.close : null;
 
       // Reuse the autopsy's profile so "high volume node" means the same
-      // thing here as it does in `peeperbot vprofile` and the entry autopsy.
+      // thing here as it does in `nfatlg vprofile` and the entry autopsy.
       const nodes = candles.length > 0 ? topVolumeNodes(candles, 120, this.cfg.profileNodes) : [];
       const levels = readLevels(parseLevels(text, price), price, nodes);
 

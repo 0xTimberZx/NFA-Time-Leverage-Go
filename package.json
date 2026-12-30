@@ -1,8 +1,8 @@
 {
-  "name": "peeperbot",
+  "name": "nfa-time-leverage-go",
   "private": true,
   "version": "0.0.0",
-  "description": "PeeperBot — a selective trading-signal + backtest engine for the PRDT Finance Pro prediction market. See apps/prdt-bot.",
+  "description": "NFA-Time-Leverage-Go — a selective trading-signal + backtest engine for the PRDT Finance Pro prediction market. See apps/prdt-bot.",
   "license": "AGPL-3.0-or-later",
   "workspaces": [
     "apps/*",

@@ -1,7 +1,7 @@
-# PeeperBot
+# NFA-Time-Leverage-Go
 
 A selective **trading-signal + backtest engine** for the
-[PRDT Finance **Pro**](https://prdt.finance/pro) prediction market. PeeperBot
+[PRDT Finance **Pro**](https://prdt.finance/pro) prediction market. NFA-Time-Leverage-Go
 watches the Binance price feed PRDT settles on and, on a set timeframe, either
 **alerts** you to a high-confidence opportunity or (once you deliberately enable
 it) **places the trade** — recording every decision, taken or not, so real edge
@@ -33,7 +33,7 @@ npm run bot:followreport               # does copying him clear your venue's bre
 ```
 
 **On "95/100":** PRDT Pro pays a fixed ~1.9×, so breakeven is ~52.6% and a
-guaranteed 95% win rate isn't attainable in a fair market. PeeperBot is built for
+guaranteed 95% win rate isn't attainable in a fair market. NFA-Time-Leverage-Go is built for
 *precision through selectivity* — staying out of coin-flips and proving edge on
 data. See `apps/prdt-bot/README.md` for the full, honest framing.
 
@@ -41,10 +41,10 @@ data. See `apps/prdt-bot/README.md` for the full, honest framing.
 
 ## Inherited monorepo scaffold (BrokerForce)
 
-PeeperBot is built on the shared TypeScript monorepo scaffold below (npm
+NFA-Time-Leverage-Go is built on the shared TypeScript monorepo scaffold below (npm
 workspaces, shared `packages/db` · `packages/stats` · `packages/types`, CI). The
 BrokerForce data apps (`apps/api`, `apps/web`, `apps/ingestion`,
-`apps/pair-engine`, `apps/ort-engine`) are the platform PeeperBot **reads from,
+`apps/pair-engine`, `apps/ort-engine`) are the platform NFA-Time-Leverage-Go **reads from,
 read-only**, for its volatility-vs-norm overlay — nothing in them is modified by
 the bot. The remainder of this document is that scaffold's original
 documentation, retained as the reference for those shared pieces.

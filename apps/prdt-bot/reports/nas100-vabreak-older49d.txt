@@ -6,11 +6,11 @@
 # perp is largely flat outside NQ futures hours (most weekend bars and ~22:00 UTC weekday bars are flat).
 # Data: real OKX history-candles, nothing estimated. The "period" line below is the tool's own output.
 
-> peeperbot@0.0.0 bot:vabreak
+> nfatlg@0.0.0 bot:vabreak
 > npm run vabreak --workspace=apps/prdt-bot -- --target US100USDT --days 49 --skip-days 48
 
 
-> @peeperbot/prdt-bot@0.0.0 vabreak
+> @nfa-tlg/prdt-bot@0.0.0 vabreak
 > tsx src/cli.ts vabreak --target US100USDT --days 49 --skip-days 48
 
 [vabreak] fetching 14112 × 5m bars for US100USDT…

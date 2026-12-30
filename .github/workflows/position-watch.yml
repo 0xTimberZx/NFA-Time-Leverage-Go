@@ -20,7 +20,7 @@ name: Position watch
 # Update the Variables whenever your position changes; delete the cache entry to
 # reset the latch.
 
-# No schedule: PeeperBot's calls are PRDT binary bets, which have no stop,
+# No schedule: NFA-Time-Leverage-Go's calls are PRDT binary bets, which have no stop,
 # add-on levels or trailing profit to watch. Run it by hand from the Actions
 # tab if you ever hold a perp or spot position.
 on:

@@ -92,7 +92,7 @@ export interface FadeCall {
   telegramMessageId?: number;
   /** Set on shadow calls: the id of the rule that would have fired. */
   rule?: string;
-  /** Peeper 1.02: the confirm symbol's move over the same window (null = no data). */
+  /** Rule 1.02: the confirm symbol's move over the same window (null = no data). */
   confirm?: { symbol: string; pct: number | null };
   /** The 24h band at the signal bar (null = not enough data; absent = filter off or older call). */
   band?: BandReading | null;
@@ -103,7 +103,7 @@ export interface FadeCall {
 }
 
 /**
- * Peeper 1.02 — a confirmation check, recorded on every alert and scored in
+ * Rule 1.02 — a confirmation check, recorded on every alert and scored in
  * `--report`, never used to filter (yet). The question: did the confirm symbol
  * join the dump? Backtest (271 days to 2026-11-23, live rule, BTC+ETH): when
  * MSTR also fell ≥ 0.3% over the 30m window the call won 58.7% (57.8 / 60.4 /
@@ -433,7 +433,7 @@ export interface FadeWatchConfig {
   sandwichesPath: string | null;
   /** Positions the owner reports in chat ("10x long", "down 30m"). Unset / null = not read. */
   positionsPath?: string | null;
-  /** Peeper 1.02: recorded on each alert, never filters. Null = off. */
+  /** Rule 1.02: recorded on each alert, never filters. Null = off. */
   confirm: ConfirmCheck | null;
   /** Add the NY open caution to alerts (and sandwiches) fired 09:00–10:30 ET. */
   nyOpenCaution: boolean;
@@ -695,7 +695,7 @@ export class FadeWatcher {
     let link: string;
     try {
       link = await this.inbox.starsSubscriptionLink({
-        title: "Binary Peeper live alerts",
+        title: "Live fade alerts",
         description: "30 days of live fade alerts for 30-minute BTC/ETH rounds. Not financial advice; the bot never trades for you.",
         payload: STARS_PAYLOAD,
         stars: price,
@@ -1223,7 +1223,7 @@ export class FadeWatcher {
     const expectedClose = Math.floor(now / this.barMs) * this.barMs - 1;
     const fresh = (cs: readonly Candle[]): boolean => cs.some((c) => c.closeTime === expectedClose);
     if (!fresh(lead!) || !targets.every(fresh)) return false;
-    // Peeper 1.02: fetched alongside, awaited only when journaling, and never
+    // Rule 1.02: fetched alongside, awaited only when journaling, and never
     // allowed to fail or delay the alert itself.
     const confirm = this.cfg.confirm;
     const confirmCandles: Promise<Candle[] | null> =
@@ -1362,7 +1362,7 @@ export class FadeWatcher {
         .catch(() => null);
       // Silent "OI falling" tag, same rules: after the alert, never shown.
       const oi = this.oiFetch === null ? undefined : await this.oiFetch(symbol, sig.barClose + 1).catch(() => null);
-      if (confirm !== null) console.log(`[fadewatch] ${symbol}: ${confirm.symbol} ${confirmPct === null ? "no data" : pct(confirmPct)} over the window (Peeper 1.02, recorded only)`);
+      if (confirm !== null) console.log(`[fadewatch] ${symbol}: ${confirm.symbol} ${confirmPct === null ? "no data" : pct(confirmPct)} over the window (Rule 1.02, recorded only)`);
       this.journal?.append({
         ts: now,
         symbol,
@@ -1693,7 +1693,7 @@ export function fadeWatchConfigFromEnv(opts: { lead: string; breakeven: number }
       const t = v === undefined ? NaN : Date.parse(`${v}T00:00:00Z`);
       return Number.isFinite(t) ? t : null;
     })(),
-    // Peeper 1.02. FADE_CONFIRM=off disables it.
+    // Rule 1.02. FADE_CONFIRM=off disables it.
     confirm:
       (raw("FADE_CONFIRM") ?? "on").toLowerCase() === "off"
         ? null

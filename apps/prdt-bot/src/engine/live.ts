@@ -254,7 +254,7 @@ export class LiveEngine {
   async start(): Promise<void> {
     this.running = true;
     console.log(
-      `[live] PeeperBot up · symbols=${this.cfg.symbols.join(",")} · ${this.cfg.timeframeMin}m rounds · ` +
+      `[live] NFA-Time-Leverage-Go up · symbols=${this.cfg.symbols.join(",")} · ${this.cfg.timeframeMin}m rounds · ` +
         `strategy=${this.strategy.name} · floor=${this.cfg.confidenceFloor} · ` +
         `${this.executor.live ? "LIVE TRADING" : "dry-run"} · alerts=[${this.dispatcher.channelNames.join(",")}]`
     );

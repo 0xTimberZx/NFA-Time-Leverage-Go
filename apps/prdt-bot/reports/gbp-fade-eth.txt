@@ -57,11 +57,11 @@
 
 ################ W=15m · side=dump · full (--days 104) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 15 --hold 15 --lead-move 0.04 --own-move 0.10 --side dump --sweep 0.02,0.03,0.04,0.06,0.08,0.10 --hold-sweep 15,30,60,120 --days 104
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 15 --hold 15 --lead-move 0.04 --own-move 0.10 --side dump --sweep 0.02,0.03,0.04,0.06,0.08,0.10 --hold-sweep 15,30,60,120 --days 104
 
 [fade] fetching 9984 × 15m bars each for GBPUSDUSDT, ETHUSDT…
@@ -121,11 +121,11 @@ ETHUSDT by hold time
 
 ################ W=15m · side=dump · older-half (--days 52 --skip-days 52) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 15 --hold 15 --lead-move 0.04 --own-move 0.10 --side dump --sweep 0.02,0.03,0.04,0.06,0.08,0.10 --hold-sweep 15,30,60,120 --days 52 --skip-days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 15 --hold 15 --lead-move 0.04 --own-move 0.10 --side dump --sweep 0.02,0.03,0.04,0.06,0.08,0.10 --hold-sweep 15,30,60,120 --days 52 --skip-days 52
 
 [fade] fetching 4992 × 15m bars each for GBPUSDUSDT, ETHUSDT…
@@ -185,11 +185,11 @@ ETHUSDT by hold time
 
 ################ W=15m · side=dump · recent-half (--days 52) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 15 --hold 15 --lead-move 0.04 --own-move 0.10 --side dump --sweep 0.02,0.03,0.04,0.06,0.08,0.10 --hold-sweep 15,30,60,120 --days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 15 --hold 15 --lead-move 0.04 --own-move 0.10 --side dump --sweep 0.02,0.03,0.04,0.06,0.08,0.10 --hold-sweep 15,30,60,120 --days 52
 
 [fade] fetching 4992 × 15m bars each for GBPUSDUSDT, ETHUSDT…
@@ -249,11 +249,11 @@ ETHUSDT by hold time
 
 ################ W=30m · side=dump · full (--days 104) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 30 --hold 30 --lead-move 0.06 --own-move 0.15 --side dump --sweep 0.03,0.04,0.06,0.08,0.10,0.15 --hold-sweep 15,30,60,120 --days 104
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 30 --hold 30 --lead-move 0.06 --own-move 0.15 --side dump --sweep 0.03,0.04,0.06,0.08,0.10,0.15 --hold-sweep 15,30,60,120 --days 104
 
 [fade] fetching 9984 × 15m bars each for GBPUSDUSDT, ETHUSDT…
@@ -313,11 +313,11 @@ ETHUSDT by hold time
 
 ################ W=30m · side=dump · older-half (--days 52 --skip-days 52) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 30 --hold 30 --lead-move 0.06 --own-move 0.15 --side dump --sweep 0.03,0.04,0.06,0.08,0.10,0.15 --hold-sweep 15,30,60,120 --days 52 --skip-days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 30 --hold 30 --lead-move 0.06 --own-move 0.15 --side dump --sweep 0.03,0.04,0.06,0.08,0.10,0.15 --hold-sweep 15,30,60,120 --days 52 --skip-days 52
 
 [fade] fetching 4992 × 15m bars each for GBPUSDUSDT, ETHUSDT…
@@ -377,11 +377,11 @@ ETHUSDT by hold time
 
 ################ W=30m · side=dump · recent-half (--days 52) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 30 --hold 30 --lead-move 0.06 --own-move 0.15 --side dump --sweep 0.03,0.04,0.06,0.08,0.10,0.15 --hold-sweep 15,30,60,120 --days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 30 --hold 30 --lead-move 0.06 --own-move 0.15 --side dump --sweep 0.03,0.04,0.06,0.08,0.10,0.15 --hold-sweep 15,30,60,120 --days 52
 
 [fade] fetching 4992 × 15m bars each for GBPUSDUSDT, ETHUSDT…
@@ -441,11 +441,11 @@ ETHUSDT by hold time
 
 ################ W=60m · side=dump · full (--days 104) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 60 --hold 60 --lead-move 0.08 --own-move 0.20 --side dump --sweep 0.04,0.06,0.08,0.10,0.15,0.20 --hold-sweep 15,30,60,120 --days 104
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 60 --hold 60 --lead-move 0.08 --own-move 0.20 --side dump --sweep 0.04,0.06,0.08,0.10,0.15,0.20 --hold-sweep 15,30,60,120 --days 104
 
 [fade] fetching 9984 × 15m bars each for GBPUSDUSDT, ETHUSDT…
@@ -505,11 +505,11 @@ ETHUSDT by hold time
 
 ################ W=60m · side=dump · older-half (--days 52 --skip-days 52) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 60 --hold 60 --lead-move 0.08 --own-move 0.20 --side dump --sweep 0.04,0.06,0.08,0.10,0.15,0.20 --hold-sweep 15,30,60,120 --days 52 --skip-days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 60 --hold 60 --lead-move 0.08 --own-move 0.20 --side dump --sweep 0.04,0.06,0.08,0.10,0.15,0.20 --hold-sweep 15,30,60,120 --days 52 --skip-days 52
 
 [fade] fetching 4992 × 15m bars each for GBPUSDUSDT, ETHUSDT…
@@ -569,11 +569,11 @@ ETHUSDT by hold time
 
 ################ W=60m · side=dump · recent-half (--days 52) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 60 --hold 60 --lead-move 0.08 --own-move 0.20 --side dump --sweep 0.04,0.06,0.08,0.10,0.15,0.20 --hold-sweep 15,30,60,120 --days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 60 --hold 60 --lead-move 0.08 --own-move 0.20 --side dump --sweep 0.04,0.06,0.08,0.10,0.15,0.20 --hold-sweep 15,30,60,120 --days 52
 
 [fade] fetching 4992 × 15m bars each for GBPUSDUSDT, ETHUSDT…
@@ -633,11 +633,11 @@ ETHUSDT by hold time
 
 ################ W=120m · side=dump · full (--days 104) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 120 --hold 120 --lead-move 0.12 --own-move 0.30 --side dump --sweep 0.06,0.08,0.12,0.15,0.20,0.30 --hold-sweep 15,30,60,120 --days 104
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 120 --hold 120 --lead-move 0.12 --own-move 0.30 --side dump --sweep 0.06,0.08,0.12,0.15,0.20,0.30 --hold-sweep 15,30,60,120 --days 104
 
 [fade] fetching 9984 × 15m bars each for GBPUSDUSDT, ETHUSDT…
@@ -697,11 +697,11 @@ ETHUSDT by hold time
 
 ################ W=120m · side=dump · older-half (--days 52 --skip-days 52) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 120 --hold 120 --lead-move 0.12 --own-move 0.30 --side dump --sweep 0.06,0.08,0.12,0.15,0.20,0.30 --hold-sweep 15,30,60,120 --days 52 --skip-days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 120 --hold 120 --lead-move 0.12 --own-move 0.30 --side dump --sweep 0.06,0.08,0.12,0.15,0.20,0.30 --hold-sweep 15,30,60,120 --days 52 --skip-days 52
 
 [fade] fetching 4992 × 15m bars each for GBPUSDUSDT, ETHUSDT…
@@ -761,11 +761,11 @@ ETHUSDT by hold time
 
 ################ W=120m · side=dump · recent-half (--days 52) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 120 --hold 120 --lead-move 0.12 --own-move 0.30 --side dump --sweep 0.06,0.08,0.12,0.15,0.20,0.30 --hold-sweep 15,30,60,120 --days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 120 --hold 120 --lead-move 0.12 --own-move 0.30 --side dump --sweep 0.06,0.08,0.12,0.15,0.20,0.30 --hold-sweep 15,30,60,120 --days 52
 
 [fade] fetching 4992 × 15m bars each for GBPUSDUSDT, ETHUSDT…
@@ -825,11 +825,11 @@ ETHUSDT by hold time
 
 ################ W=15m · side=pump · full (--days 104) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 15 --hold 15 --lead-move 0.04 --own-move 0.10 --side pump --sweep 0.02,0.03,0.04,0.06,0.08,0.10 --hold-sweep 15,30,60,120 --days 104
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 15 --hold 15 --lead-move 0.04 --own-move 0.10 --side pump --sweep 0.02,0.03,0.04,0.06,0.08,0.10 --hold-sweep 15,30,60,120 --days 104
 
 [fade] fetching 9984 × 15m bars each for GBPUSDUSDT, ETHUSDT…
@@ -889,11 +889,11 @@ ETHUSDT by hold time
 
 ################ W=15m · side=pump · older-half (--days 52 --skip-days 52) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 15 --hold 15 --lead-move 0.04 --own-move 0.10 --side pump --sweep 0.02,0.03,0.04,0.06,0.08,0.10 --hold-sweep 15,30,60,120 --days 52 --skip-days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 15 --hold 15 --lead-move 0.04 --own-move 0.10 --side pump --sweep 0.02,0.03,0.04,0.06,0.08,0.10 --hold-sweep 15,30,60,120 --days 52 --skip-days 52
 
 [fade] fetching 4992 × 15m bars each for GBPUSDUSDT, ETHUSDT…
@@ -953,11 +953,11 @@ ETHUSDT by hold time
 
 ################ W=15m · side=pump · recent-half (--days 52) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 15 --hold 15 --lead-move 0.04 --own-move 0.10 --side pump --sweep 0.02,0.03,0.04,0.06,0.08,0.10 --hold-sweep 15,30,60,120 --days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 15 --hold 15 --lead-move 0.04 --own-move 0.10 --side pump --sweep 0.02,0.03,0.04,0.06,0.08,0.10 --hold-sweep 15,30,60,120 --days 52
 
 [fade] fetching 4992 × 15m bars each for GBPUSDUSDT, ETHUSDT…
@@ -1017,11 +1017,11 @@ ETHUSDT by hold time
 
 ################ W=30m · side=pump · full (--days 104) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 30 --hold 30 --lead-move 0.06 --own-move 0.15 --side pump --sweep 0.03,0.04,0.06,0.08,0.10,0.15 --hold-sweep 15,30,60,120 --days 104
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 30 --hold 30 --lead-move 0.06 --own-move 0.15 --side pump --sweep 0.03,0.04,0.06,0.08,0.10,0.15 --hold-sweep 15,30,60,120 --days 104
 
 [fade] fetching 9984 × 15m bars each for GBPUSDUSDT, ETHUSDT…
@@ -1081,11 +1081,11 @@ ETHUSDT by hold time
 
 ################ W=30m · side=pump · older-half (--days 52 --skip-days 52) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 30 --hold 30 --lead-move 0.06 --own-move 0.15 --side pump --sweep 0.03,0.04,0.06,0.08,0.10,0.15 --hold-sweep 15,30,60,120 --days 52 --skip-days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 30 --hold 30 --lead-move 0.06 --own-move 0.15 --side pump --sweep 0.03,0.04,0.06,0.08,0.10,0.15 --hold-sweep 15,30,60,120 --days 52 --skip-days 52
 
 [fade] fetching 4992 × 15m bars each for GBPUSDUSDT, ETHUSDT…
@@ -1145,11 +1145,11 @@ ETHUSDT by hold time
 
 ################ W=30m · side=pump · recent-half (--days 52) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 30 --hold 30 --lead-move 0.06 --own-move 0.15 --side pump --sweep 0.03,0.04,0.06,0.08,0.10,0.15 --hold-sweep 15,30,60,120 --days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 30 --hold 30 --lead-move 0.06 --own-move 0.15 --side pump --sweep 0.03,0.04,0.06,0.08,0.10,0.15 --hold-sweep 15,30,60,120 --days 52
 
 [fade] fetching 4992 × 15m bars each for GBPUSDUSDT, ETHUSDT…
@@ -1209,11 +1209,11 @@ ETHUSDT by hold time
 
 ################ W=60m · side=pump · full (--days 104) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 60 --hold 60 --lead-move 0.08 --own-move 0.20 --side pump --sweep 0.04,0.06,0.08,0.10,0.15,0.20 --hold-sweep 15,30,60,120 --days 104
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 60 --hold 60 --lead-move 0.08 --own-move 0.20 --side pump --sweep 0.04,0.06,0.08,0.10,0.15,0.20 --hold-sweep 15,30,60,120 --days 104
 
 [fade] fetching 9984 × 15m bars each for GBPUSDUSDT, ETHUSDT…
@@ -1273,11 +1273,11 @@ ETHUSDT by hold time
 
 ################ W=60m · side=pump · older-half (--days 52 --skip-days 52) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 60 --hold 60 --lead-move 0.08 --own-move 0.20 --side pump --sweep 0.04,0.06,0.08,0.10,0.15,0.20 --hold-sweep 15,30,60,120 --days 52 --skip-days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 60 --hold 60 --lead-move 0.08 --own-move 0.20 --side pump --sweep 0.04,0.06,0.08,0.10,0.15,0.20 --hold-sweep 15,30,60,120 --days 52 --skip-days 52
 
 [fade] fetching 4992 × 15m bars each for GBPUSDUSDT, ETHUSDT…
@@ -1337,11 +1337,11 @@ ETHUSDT by hold time
 
 ################ W=60m · side=pump · recent-half (--days 52) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 60 --hold 60 --lead-move 0.08 --own-move 0.20 --side pump --sweep 0.04,0.06,0.08,0.10,0.15,0.20 --hold-sweep 15,30,60,120 --days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 60 --hold 60 --lead-move 0.08 --own-move 0.20 --side pump --sweep 0.04,0.06,0.08,0.10,0.15,0.20 --hold-sweep 15,30,60,120 --days 52
 
 [fade] fetching 4992 × 15m bars each for GBPUSDUSDT, ETHUSDT…
@@ -1401,11 +1401,11 @@ ETHUSDT by hold time
 
 ################ W=120m · side=pump · full (--days 104) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 120 --hold 120 --lead-move 0.12 --own-move 0.30 --side pump --sweep 0.06,0.08,0.12,0.15,0.20,0.30 --hold-sweep 15,30,60,120 --days 104
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 120 --hold 120 --lead-move 0.12 --own-move 0.30 --side pump --sweep 0.06,0.08,0.12,0.15,0.20,0.30 --hold-sweep 15,30,60,120 --days 104
 
 [fade] fetching 9984 × 15m bars each for GBPUSDUSDT, ETHUSDT…
@@ -1465,11 +1465,11 @@ ETHUSDT by hold time
 
 ################ W=120m · side=pump · older-half (--days 52 --skip-days 52) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 120 --hold 120 --lead-move 0.12 --own-move 0.30 --side pump --sweep 0.06,0.08,0.12,0.15,0.20,0.30 --hold-sweep 15,30,60,120 --days 52 --skip-days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 120 --hold 120 --lead-move 0.12 --own-move 0.30 --side pump --sweep 0.06,0.08,0.12,0.15,0.20,0.30 --hold-sweep 15,30,60,120 --days 52 --skip-days 52
 
 [fade] fetching 4992 × 15m bars each for GBPUSDUSDT, ETHUSDT…
@@ -1529,11 +1529,11 @@ ETHUSDT by hold time
 
 ################ W=120m · side=pump · recent-half (--days 52) ################
 
-> peeperbot@0.0.0 bot:fade
+> nfatlg@0.0.0 bot:fade
 > npm run fade --workspace=apps/prdt-bot -- --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 120 --hold 120 --lead-move 0.12 --own-move 0.30 --side pump --sweep 0.06,0.08,0.12,0.15,0.20,0.30 --hold-sweep 15,30,60,120 --days 52
 
 
-> @peeperbot/prdt-bot@0.0.0 fade
+> @nfa-tlg/prdt-bot@0.0.0 fade
 > tsx src/cli.ts fade --lead GBPUSDUSDT --target ETHUSDT --bar 15m --window 120 --hold 120 --lead-move 0.12 --own-move 0.30 --side pump --sweep 0.06,0.08,0.12,0.15,0.20,0.30 --hold-sweep 15,30,60,120 --days 52
 
 [fade] fetching 4992 × 15m bars each for GBPUSDUSDT, ETHUSDT…

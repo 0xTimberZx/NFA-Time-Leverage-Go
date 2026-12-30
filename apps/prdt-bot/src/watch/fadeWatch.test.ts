@@ -407,7 +407,7 @@ describe("FadeWatcher confidence and the dip sandwich", () => {
   });
 });
 
-describe("Peeper 1.02 — MSTR confirm", () => {
+describe("Rule 1.02 — MSTR confirm", () => {
   it("measures the confirm symbol over the signal's window, by bar time", async () => {
     const { confirmMove } = await import("./fadeWatch.js");
     const m = candles([200, 100, 99, 98.5]);

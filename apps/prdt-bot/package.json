@@ -1,11 +1,11 @@
 {
-  "name": "@peeperbot/prdt-bot",
+  "name": "@nfa-tlg/prdt-bot",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "PeeperBot — a selective trading-signal + backtest engine for the PRDT Finance Pro prediction market.",
+  "description": "NFA-Time-Leverage-Go — a selective trading-signal + backtest engine for the PRDT Finance Pro prediction market.",
   "bin": {
-    "peeperbot": "src/cli.ts"
+    "nfatlg": "src/cli.ts"
   },
   "scripts": {
     "env:init": "node -e \"const fs=require('fs'); if(fs.existsSync('.env')){console.log('apps/prdt-bot/.env already exists — left as is. Edit it and paste your tokens at the top.')}else{fs.copyFileSync('.env.example','.env');console.log('Created apps/prdt-bot/.env. Paste TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID at the top, then: npm run regime --workspace=apps/prdt-bot')}\"",
