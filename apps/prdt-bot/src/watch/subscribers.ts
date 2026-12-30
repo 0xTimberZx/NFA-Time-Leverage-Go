@@ -25,6 +25,21 @@ export interface Subscriber {
   lastContactAt?: number;
   /** How many quiet-day tips they've had (the next one is TIPS[tipsSent]). */
   tipsSent?: number;
+  /** Paid (Stars) live alerts until this time. */
+  paidUntil?: number;
+  /** Free live alerts until this time (people subscribed before the paid tier started). */
+  trialUntil?: number;
+  /** Set once they've been told their paid time or trial ended (cleared when they pay again). */
+  lapseNoticeAt?: number;
+}
+
+/** One Stars payment, kept so the owner can refund it. */
+export interface Payment {
+  chatId: string;
+  chargeId: string;
+  stars: number;
+  ts: number;
+  until: number;
 }
 
 /** One alert sent to one subscriber. */
@@ -43,6 +58,9 @@ interface Book {
   subs: Subscriber[];
   deliveries: Delivery[];
   outcomes: SubscriberOutcome[];
+  payments?: Payment[];
+  /** When the paid tier was first switched on (existing subscribers got their trial then). */
+  paidTierSince?: number;
 }
 
 const EMPTY = (): Book => ({ v: 1, subs: [], deliveries: [], outcomes: [] });
@@ -93,7 +111,11 @@ export class SubscriberStore {
       throw new Error(`subscriber file ${path} could not be decrypted — is SUBSCRIBER_KEY the same as when it was written?`);
     }
     const b = JSON.parse(plain) as Partial<Book>;
-    this.book = { v: 1, subs: b.subs ?? [], deliveries: b.deliveries ?? [], outcomes: b.outcomes ?? [] };
+    this.book = {
+      v: 1, subs: b.subs ?? [], deliveries: b.deliveries ?? [], outcomes: b.outcomes ?? [],
+      ...(b.payments === undefined ? {} : { payments: b.payments }),
+      ...(b.paidTierSince === undefined ? {} : { paidTierSince: b.paidTierSince }),
+    };
   }
 
   private save(): void {
@@ -128,6 +150,99 @@ export class SubscriberStore {
     return true;
   }
 
+  /** Whether they get live alerts while the paid tier is on: paid up, or still in their trial. */
+  entitled(chatId: string, now: number): boolean {
+    const s = this.book.subs.find((x) => x.chatId === chatId);
+    return s !== undefined && Math.max(s.paidUntil ?? 0, s.trialUntil ?? 0) > now;
+  }
+
+  /** Live alerts until (ms), or null if none. */
+  entitledUntil(chatId: string): { until: number; paid: boolean } | null {
+    const s = this.book.subs.find((x) => x.chatId === chatId);
+    if (s === undefined) return null;
+    const paid = s.paidUntil ?? 0;
+    const trial = s.trialUntil ?? 0;
+    if (paid === 0 && trial === 0) return null;
+    return paid >= trial ? { until: paid, paid: true } : { until: trial, paid: false };
+  }
+
+  /**
+   * First time the paid tier is on: everyone already subscribed gets `trialMs`
+   * of free live alerts. Returns who got one (empty on later calls).
+   */
+  startPaidTier(now: number, trialMs: number): string[] {
+    if (this.book.paidTierSince !== undefined) return [];
+    this.book.paidTierSince = now;
+    const got: string[] = [];
+    for (const s of this.book.subs) {
+      s.trialUntil = now + trialMs;
+      got.push(s.chatId);
+    }
+    this.save();
+    return got;
+  }
+
+  /** A Stars payment went through: live alerts until `until`. Subscribes them if needed. Idempotent per charge. */
+  recordPayment(p: Payment): boolean {
+    const payments = this.book.payments ?? [];
+    if (payments.some((x) => x.chargeId === p.chargeId)) return false;
+    let sub = this.book.subs.find((x) => x.chatId === p.chatId);
+    if (sub === undefined) {
+      sub = { chatId: p.chatId, joinedAt: p.ts };
+      this.book.subs.push(sub);
+    }
+    sub.paidUntil = Math.max(sub.paidUntil ?? 0, p.until);
+    delete sub.lapseNoticeAt;
+    this.book.payments = [...payments, p];
+    this.save();
+    return true;
+  }
+
+  /** Their latest payment, to stop a renewal. */
+  lastPayment(chatId: string): Payment | undefined {
+    return (this.book.payments ?? []).filter((x) => x.chatId === chatId).sort((a, b) => b.ts - a.ts)[0];
+  }
+
+  payment(chargeId: string): Payment | undefined {
+    return (this.book.payments ?? []).find((x) => x.chargeId === chargeId);
+  }
+
+  /** After a refund: that period's live alerts end now. */
+  refunded(chargeId: string, now: number): void {
+    const p = this.payment(chargeId);
+    if (p === undefined) return;
+    const sub = this.book.subs.find((x) => x.chatId === p.chatId);
+    if (sub !== undefined && (sub.paidUntil ?? 0) > now) sub.paidUntil = now;
+    this.book.payments = (this.book.payments ?? []).filter((x) => x.chargeId !== chargeId);
+    this.save();
+  }
+
+  /** Subscribers whose paid time or trial has run out and who haven't been told yet. */
+  dueForLapseNotice(now: number): { chatId: string; wasPaid: boolean }[] {
+    const out: { chatId: string; wasPaid: boolean }[] = [];
+    for (const s of this.book.subs) {
+      const until = Math.max(s.paidUntil ?? 0, s.trialUntil ?? 0);
+      if (until === 0 || until > now || s.lapseNoticeAt !== undefined) continue;
+      out.push({ chatId: s.chatId, wasPaid: (s.paidUntil ?? 0) >= (s.trialUntil ?? 0) });
+    }
+    return out;
+  }
+
+  markLapseNotice(chatId: string, now: number): void {
+    const sub = this.book.subs.find((x) => x.chatId === chatId);
+    if (sub === undefined) return;
+    sub.lapseNoticeAt = now;
+    this.save();
+  }
+
+  /** Counts for the owner's /subs (never who). */
+  tiers(now: number, ownerChatId: string | undefined): { total: number; paid: number; trial: number; free: number } {
+    const subs = this.book.subs.filter((s) => s.chatId !== ownerChatId);
+    const paid = subs.filter((s) => (s.paidUntil ?? 0) > now).length;
+    const trial = subs.filter((s) => (s.paidUntil ?? 0) <= now && (s.trialUntil ?? 0) > now).length;
+    return { total: subs.length, paid, trial, free: subs.length - paid - trial };
+  }
+
   /** Delete everything about this chat. Returns what was removed. */
   purge(chatId: string): { subscribed: boolean; deliveries: number; outcomes: number } {
     const subscribed = this.has(chatId);
@@ -136,6 +251,7 @@ export class SubscriberStore {
     this.book.subs = this.book.subs.filter((s) => s.chatId !== chatId);
     this.book.deliveries = this.book.deliveries.filter((x) => x.chatId !== chatId);
     this.book.outcomes = this.book.outcomes.filter((x) => x.chatId !== chatId);
+    if (this.book.payments !== undefined) this.book.payments = this.book.payments.filter((x) => x.chatId !== chatId);
     const removed = { subscribed, deliveries: d - this.book.deliveries.length, outcomes: o - this.book.outcomes.length };
     this.save();
     return removed;
@@ -212,8 +328,9 @@ export const TIPS: readonly string[] = [
 /** A command sent to the bot, or null if the text isn't one. */
 export type BotCommand =
   | "start" | "stop" | "purge" | "purge-confirm" | "help" | "streak" | "record"
+  | "subscribe" | "terms" | "paysupport"
   // Owner chat only.
-  | "subs" | "broadcast";
+  | "subs" | "broadcast" | "refund" | "answer";
 
 export function parseCommand(text: string): BotCommand | null {
   const t = text.trim().toLowerCase();
@@ -228,6 +345,11 @@ export function parseCommand(text: string): BotCommand | null {
   if (cmd === "help") return "help";
   if (cmd === "streak" || cmd === "streaks") return "streak";
   if (cmd === "record" || cmd === "status" || cmd === "stats") return "record";
+  if (cmd === "subscribe" || cmd === "pay" || cmd === "upgrade" || cmd === "premium") return "subscribe";
+  if (cmd === "terms") return "terms";
+  if (cmd === "paysupport" || cmd === "support") return "paysupport";
+  if (cmd === "refund") return "refund";
+  if (cmd === "answer") return "answer";
   if (cmd === "subs" || cmd === "subscribers") return "subs";
   if (cmd === "broadcast") return "broadcast";
   return null;
@@ -235,7 +357,12 @@ export function parseCommand(text: string): BotCommand | null {
 
 /** The text after /broadcast, as typed (case and line breaks kept); "" if none. */
 export function broadcastText(text: string): string {
-  const m = /^\s*\/broadcast(?:@\w+)?(?:\s+([\s\S]*))?$/i.exec(text);
+  return commandArg(text, "broadcast");
+}
+
+/** The text after /<cmd>, as typed; "" if none. */
+export function commandArg(text: string, cmd: string): string {
+  const m = new RegExp(`^\\s*\\/${cmd}(?:@\\w+)?(?:\\s+([\\s\\S]*))?$`, "i").exec(text);
   return (m?.[1] ?? "").trim();
 }
 
@@ -293,7 +420,7 @@ export const HELP =
   "What I keep about you: your chat id, when you joined, which alerts I sent you and your won / lost / missed replies. No name, username or phone number.";
 
 export const PURGE_ASK =
-  "This deletes everything I hold about you: your subscription, the list of alerts I sent you and your won / lost / missed replies. It can't be undone.\n\n" +
+  "This deletes everything I hold about you: your subscription, the list of alerts I sent you, your won / lost / missed replies and any payment records (a Stars subscription stops renewing, and paid time left is lost). It can't be undone.\n\n" +
   "Send /purge confirm within 10 minutes to go ahead.";
 
 export function purgeDone(r: { subscribed: boolean; deliveries: number; outcomes: number }): string {
@@ -302,4 +429,88 @@ export function purgeDone(r: { subscribed: boolean; deliveries: number; outcomes
     `${r.subscribed ? "" : " (you weren't subscribed)"}, ${r.deliveries} sent-alert record(s) and ${r.outcomes} repl${r.outcomes === 1 ? "y" : "ies"}. ` +
     "You won't get alerts any more. Backup copies of the bot's (encrypted) data expire within 5 days. Send /start any time to come back."
   );
+}
+
+// ---- Paid tier (Telegram Stars). Off unless STARS_PRICE_MONTHLY is set. ----
+
+/** Free live alerts for people already subscribed when the paid tier starts. */
+export const PAID_TIER_TRIAL_MS = 30 * 86_400_000;
+
+/** The invoice payload: identifies the plan, never the person (Telegram tells us who paid). */
+export const STARS_PAYLOAD = "live-alerts-monthly-v1";
+
+const day = (t: number): string => new Date(t).toISOString().slice(0, 10);
+
+export const WELCOME_FREE =
+  "👋 You're subscribed to the Binary Peeper fade alerts — on the free tier.\n\n" +
+  "Free: a short result after each round settles, plus /record and /streak, so you can see how the calls do.\n" +
+  "Live alerts (bet ideas for 30-minute BTC or ETH up/down rounds on PRDT, sent as they happen): /subscribe.\n\n" +
+  "You place any bet yourself: the bot never trades for you. Nothing here is financial advice. Even the best setups lose about 4 times in 10.\n\n" +
+  "/help — all commands and what I keep about you";
+
+export const HELP_PAID_EXTRA =
+  "\n\n💫 Live alerts\n" +
+  "/subscribe — live alerts for a monthly Stars subscription (cancel any time in Telegram's settings)\n" +
+  "/terms — the terms of the paid tier\n" +
+  "/paysupport — help with a payment";
+
+export function subscribeOffer(stars: number): string {
+  return (
+    `💫 Live alerts: ${stars} Stars a month, renewed by Telegram every 30 days until you cancel (Telegram → Settings → My Stars → Subscriptions).\n\n` +
+    "You get every alert as it happens, plus any follow-up the bot sends under it. " +
+    "Before paying, read /terms: nothing here is financial advice, and past results don't promise future ones."
+  );
+}
+
+export function alreadyLive(e: { until: number; paid: boolean }): string {
+  return e.paid
+    ? `You already get live alerts — paid until ${day(e.until)}. Telegram renews it unless you cancel in Settings → My Stars.`
+    : `You get live alerts free until ${day(e.until)}. To keep them after that, use the link below.`;
+}
+
+export const TERMS =
+  "📄 Terms — Binary Peeper live alerts\n\n" +
+  "1. What you buy: messages. Live bet ideas for 30-minute BTC/ETH up/down rounds, and any follow-up the bot sends about them, for 30 days per payment. Nothing else.\n" +
+  "2. Not financial advice. The alerts are the output of an automated rule, not advice for your situation. You decide whether to bet, and how much.\n" +
+  "3. The bot never trades for you and never asks for wallet keys, seed phrases or exchange logins. Anyone who does is not this bot.\n" +
+  "4. Past results don't promise future ones. The live record (/record) is shown with every loss. Even the best setups lose about 4 times in 10, and losing streaks happen. Only bet what you can afford to lose.\n" +
+  "5. Prediction markets and binary bets are restricted or illegal in some places. Check that they are allowed where you live.\n" +
+  "6. Alerts can be late or missed (outages, Telegram or exchange problems). If live alerts stop for a long stretch through our fault, ask /paysupport for a refund of that period.\n" +
+  "7. Cancel any time in Telegram → Settings → My Stars; you keep live alerts until the period you paid for ends. /stop also cancels the renewal.\n" +
+  "8. Payments are in Telegram Stars and go through Telegram. We keep your chat id, your payment's Telegram id, amount and dates — no name, card or phone number.";
+
+export const PAY_SUPPORT =
+  "🛟 Payment help\n\n" +
+  "Send /paysupport followed by what went wrong, in one message — for example \"/paysupport charged but no live alerts\" or a refund request. " +
+  "It goes to the bot's owner, who answers here.\n\n" +
+  "Telegram's own Stars help: https://telegram.org/faq_stars";
+
+/** A short, stable reference for a chat, so the owner can answer without seeing its id. */
+export function supportRef(chatId: string): string {
+  return createHash("sha256").update(`support:${chatId}`, "utf8").digest("hex").slice(0, 6);
+}
+
+export const SUPPORT_SENT = "🛟 Sent to the bot's owner. You'll get the answer here.";
+
+export function paidThanks(until: number): string {
+  return `💫 Thanks — you're on live alerts until ${day(until)}. Telegram renews it every 30 days unless you cancel in Settings → My Stars. /terms has the details.`;
+}
+
+export const TRIAL_START =
+  "📣 News from Binary Peeper: live alerts are becoming a paid tier (Telegram Stars). " +
+  "Because you were here first, you keep live alerts free for the next 30 days. After that you'll get the free tier (a result after each round, plus /record) unless you /subscribe.";
+
+export function lapseNotice(wasPaid: boolean): string {
+  return (
+    (wasPaid ? "Your live-alert subscription has ended" : "Your free 30 days of live alerts have ended") +
+    ", so you're on the free tier now: a short result after each round settles, plus /record. /subscribe brings live alerts back."
+  );
+}
+
+/** One line after a round settles, for free-tier subscribers. */
+export function freeRecap(c: { symbol: string; bet: string; ts: number }, won: boolean, movePct: number): string {
+  const coin = c.symbol.replace(/USDT$/, "");
+  const t = new Date(c.ts).toISOString().slice(11, 16);
+  const move = `${movePct >= 0 ? "+" : ""}${(movePct * 100).toFixed(2)}%`;
+  return `${won ? "✅" : "❌"} ${coin} ${c.bet} call at ${t} UTC: ${won ? "won" : "lost"} (${move}). Live alerts: /subscribe · /record`;
 }

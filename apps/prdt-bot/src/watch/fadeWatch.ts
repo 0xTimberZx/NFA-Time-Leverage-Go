@@ -22,9 +22,13 @@ import { vaBreakSignal } from "../analysis/vaBreakout.js";
 import { CLUSTER_LOOKBACK_BARS, clusterTag, type ClusterTag } from "../analysis/clusters.js";
 import type { OiTag } from "../analysis/oiTag.js";
 import type { Dir } from "../analysis/prdtJournal.js";
-import { FadeOutcomeLog, callKey, formatRecord, handleReplies, latestOutcomes, withAutoMissed, yourRecord, TelegramError, type TelegramInbox, type TgMessage } from "./fadeReplies.js";
+import { FadeOutcomeLog, STARS_SUBSCRIPTION_PERIOD_SEC, callKey, formatRecord, handleReplies, latestOutcomes, withAutoMissed, yourRecord, TelegramError, type TelegramInbox, type TgMessage, type TgPayment, type TgPreCheckout } from "./fadeReplies.js";
 import { FadeReviewLog, formatReviewMessage, reviewFadeCall } from "./fadeReview.js";
-import { HELP, PURGE_ASK, WELCOME, broadcastText, formatBotRecord, parseCommand, purgeDone, type SubscriberStore } from "./subscribers.js";
+import {
+  HELP, HELP_PAID_EXTRA, PAID_TIER_TRIAL_MS, PAY_SUPPORT, PURGE_ASK, STARS_PAYLOAD, SUPPORT_SENT, TERMS, TRIAL_START, WELCOME, WELCOME_FREE,
+  alreadyLive, broadcastText, commandArg, formatBotRecord, freeRecap, lapseNotice, paidThanks, parseCommand, purgeDone, subscribeOffer, supportRef,
+  type SubscriberStore,
+} from "./subscribers.js";
 import { OWNER_COMMANDS, PositionBook } from "./positions.js";
 import { formatStreaks, streakHighlight, streakStats } from "../analysis/streaks.js";
 import { describeGap, fmtPrice, gapAgainst, type GapState } from "../analysis/imbalance.js";
@@ -441,6 +445,8 @@ export interface FadeWatchConfig {
    * your replies are still sent.
    */
   quiet?: boolean;
+  /** Monthly price of live alerts in Telegram Stars. 0/undefined = no paid tier: every subscriber gets live alerts. */
+  starsPrice?: number;
   /** Show where losing calls settled since this time (ms). Null/absent = off. */
   lossFrom?: number | null;
 }
@@ -550,6 +556,7 @@ export class FadeWatcher {
     const text = formatAlert(alert);
     for (const sub of this.subscribers.list()) {
       if (sub.chatId === this.inbox?.chatId) continue;
+      if (this.paidTierOn() && !this.subscribers.entitled(sub.chatId, now)) continue; // free tier: result only
       const id = await this.sendToSubscriber(sub.chatId, text);
       if (id !== undefined) this.subscribers.recordDelivery({ key, chatId: sub.chatId, messageId: id, ts: now }, now);
     }
@@ -574,12 +581,16 @@ export class FadeWatcher {
     const isOwner = m.chatId === this.inbox.chatId;
     // In the owner chat, /record is the owner's own timed-play record (positions); /status is the bot's.
     if (isOwner && cmd === "record" && !/^\s*\/(status|stats)\b/i.test(m.text)) return false;
+    const paid = this.paidTierOn();
+    const subs = this.subscribers;
     let text: string;
     if (cmd === "streak") {
       text = this.streakReport();
     } else if (cmd === "record") {
       text = this.botRecordReport(now);
-      if (!isOwner && this.subscribers?.has(m.chatId) === true) text += `\n\n${this.subscriberRecordLine(m.chatId, now)}`;
+      if (!isOwner && subs?.has(m.chatId) === true) text += `\n\n${this.subscriberRecordLine(m.chatId, now)}`;
+    } else if (cmd === "terms") {
+      text = paid ? TERMS : "There's no paid tier right now: live alerts are free. Nothing here is financial advice, and the bot never trades for you.";
     } else if (isOwner) {
       text =
         cmd === "purge" || cmd === "purge-confirm"
@@ -590,19 +601,32 @@ export class FadeWatcher {
               ? this.subscriberCountReport(now)
               : cmd === "broadcast"
                 ? await this.ownerBroadcast(broadcastText(m.text))
-                : "This is the owner chat — you already get every alert. Others can press Start on the bot to get them by direct message.";
-    } else if (cmd === "subs" || cmd === "broadcast") {
+                : cmd === "refund"
+                  ? await this.ownerRefund(commandArg(m.text, "refund"), now)
+                  : cmd === "answer"
+                    ? await this.ownerAnswer(commandArg(m.text, "answer"))
+                    : cmd === "subscribe" || cmd === "paysupport"
+                      ? "This is the owner chat: you always get live alerts. Subscribers use /subscribe and /paysupport."
+                      : "This is the owner chat — you already get every alert. Others can press Start on the bot to get them by direct message.";
+    } else if (cmd === "subs" || cmd === "broadcast" || cmd === "refund" || cmd === "answer") {
       text = "That command is for the bot's owner. Send /help to see yours.";
-    } else if (this.subscribers === null) {
+    } else if (subs === null) {
       text = "Direct-message alerts aren't switched on for this bot yet. Nothing about you has been stored.";
     } else if (cmd === "start") {
-      const added = this.subscribers.add(m.chatId, now);
-      text = added ? WELCOME : `You're already subscribed. ${WELCOME.slice(WELCOME.indexOf("Each alert"))}`;
+      const added = subs.add(m.chatId, now);
+      const welcome = paid && !subs.entitled(m.chatId, now) ? WELCOME_FREE : WELCOME;
+      text = added ? welcome : `You're already subscribed. ${welcome.slice(welcome.indexOf("\n\n") + 2)}`;
     } else if (cmd === "help") {
-      text = this.subscribers.has(m.chatId) ? HELP : `${HELP}\n\nYou're not subscribed right now: send /start to get the alerts.`;
+      text = (paid ? HELP + HELP_PAID_EXTRA : HELP) + (subs.has(m.chatId) ? "" : "\n\nYou're not subscribed right now: send /start to get the alerts.");
+    } else if (cmd === "subscribe") {
+      text = await this.subscribeReply(m.chatId, now);
+    } else if (cmd === "paysupport") {
+      text = await this.paySupport(m.chatId, commandArg(m.text, "paysupport") || commandArg(m.text, "support"));
     } else if (cmd === "stop") {
-      text = this.subscribers.remove(m.chatId)
-        ? "🔕 Stopped. You won't get alerts any more; your record is kept. /start to come back, /purge to delete everything."
+      const renewalStopped = await this.cancelRenewal(m.chatId, now);
+      text = subs.remove(m.chatId)
+        ? "🔕 Stopped. You won't get alerts any more; your record is kept. /start to come back, /purge to delete everything." +
+          (renewalStopped ? " Your Stars subscription won't renew." : "")
         : "You weren't subscribed. /start to get alerts.";
     } else if (cmd === "purge") {
       this.purgeAsked.set(m.chatId, now);
@@ -613,7 +637,8 @@ export class FadeWatcher {
         text = "Send /purge first, then /purge confirm within 10 minutes.";
       } else {
         this.purgeAsked.delete(m.chatId);
-        text = purgeDone(this.subscribers.purge(m.chatId));
+        await this.cancelRenewal(m.chatId, now);
+        text = purgeDone(subs.purge(m.chatId));
         console.log("[fadewatch] a subscriber purged their data");
       }
     }
@@ -661,12 +686,78 @@ export class FadeWatcher {
     return `${formatRecord(yourRecord(mine, answers, auto))} (alerts from the last 14 days)`;
   }
 
+  /** /subscribe: a Stars link, or where they stand. */
+  private async subscribeReply(chatId: string, now: number): Promise<string> {
+    const price = this.cfg.starsPrice ?? 0;
+    if (!this.paidTierOn() || this.subscribers === null || this.inbox === null) return "Live alerts are free right now — /start gets them.";
+    const e = this.subscribers.entitledUntil(chatId);
+    if (e !== null && e.paid && e.until > now) return alreadyLive(e);
+    let link: string;
+    try {
+      link = await this.inbox.starsSubscriptionLink({
+        title: "Binary Peeper live alerts",
+        description: "30 days of live fade alerts for 30-minute BTC/ETH rounds. Not financial advice; the bot never trades for you.",
+        payload: STARS_PAYLOAD,
+        stars: price,
+      });
+    } catch (err) {
+      console.error("[fadewatch] could not make a payment link:", (err as Error).message);
+      return "I couldn't make a payment link just now. Try /subscribe again in a minute.";
+    }
+    const head = e !== null && e.until > now ? `${alreadyLive(e)}\n\n` : "";
+    return `${head}${subscribeOffer(price)}\n\n${link}`;
+  }
+
+  /** /paysupport <text>: to the owner, under a short reference (not the chat id). */
+  private async paySupport(chatId: string, body: string): Promise<string> {
+    if (this.inbox === null) return PAY_SUPPORT;
+    if (body === "") return PAY_SUPPORT;
+    const last = this.subscribers?.lastPayment(chatId);
+    const paidLine = last === undefined ? "no payment on file" : `last payment ${last.stars} Stars, until ${new Date(last.until).toISOString().slice(0, 10)}, charge ${last.chargeId}`;
+    try {
+      await this.inbox.sendTo(this.inbox.chatId, `🛟 Payment help · ref ${supportRef(chatId)} (${paidLine}):\n${body}\n\nAnswer with: /answer ${supportRef(chatId)} your reply`);
+      return SUPPORT_SENT;
+    } catch {
+      return "I couldn't pass that on just now. Please try again in a minute.";
+    }
+  }
+
+  /** Owner /answer <ref> <text>: reply to a /paysupport message. */
+  private async ownerAnswer(arg: string): Promise<string> {
+    const m = /^([0-9a-f]{6})\s+([\s\S]+)$/i.exec(arg);
+    if (m === null) return "Usage: /answer <ref> your reply (the ref is in the payment-help message).";
+    const ref = m[1]!.toLowerCase();
+    const chatId = this.subscribers?.list().find((s) => supportRef(s.chatId) === ref)?.chatId;
+    if (chatId === undefined) return `No subscriber with ref ${ref} (they may have left or purged their data).`;
+    return (await this.sendToSubscriber(chatId, `🛟 Answer from the bot's owner:\n${m[2]!.trim()}`)) === undefined ? "Couldn't deliver it (they may have blocked the bot)." : "✅ Sent.";
+  }
+
+  /** Owner /refund <charge id>: give the Stars back and end that paid period now. */
+  private async ownerRefund(chargeId: string, now: number): Promise<string> {
+    if (chargeId === "") return "Usage: /refund <charge id> (it's in the payment message).";
+    if (this.inbox === null) return "Telegram isn't connected.";
+    const p = this.subscribers?.payment(chargeId);
+    if (p === undefined) return "No payment with that charge id on file.";
+    try {
+      await this.inbox.refundStars(p.chatId, chargeId);
+    } catch (err) {
+      return `Telegram refused the refund: ${(err as Error).message}`;
+    }
+    this.subscribers?.refunded(chargeId, now);
+    await this.sendToSubscriber(p.chatId, `↩️ Your payment of ${p.stars} Stars has been refunded, and live alerts from it have ended. /subscribe any time to come back.`);
+    console.log("[fadewatch] a Stars payment was refunded");
+    return `↩️ Refunded ${p.stars} Stars (ref ${supportRef(p.chatId)}).`;
+  }
+
   /** Owner /subs: how many, never who. */
   private subscriberCountReport(now: number): string {
     if (this.subscribers === null) return "Direct-message alerts are off (no SUBSCRIBER_KEY), so there are no subscribers.";
     const subs = this.subscribers.list().filter((s) => s.chatId !== this.inbox?.chatId);
     const week = subs.filter((s) => now - s.joinedAt <= 7 * 86_400_000).length;
-    return `👥 ${subs.length} subscriber${subs.length === 1 ? "" : "s"} by direct message (you not counted), ${week} joined in the last 7 days.`;
+    const head = `👥 ${subs.length} subscriber${subs.length === 1 ? "" : "s"} by direct message (you not counted), ${week} joined in the last 7 days.`;
+    if (!this.paidTierOn()) return `${head}\nPaid tier: off (set the STARS_PRICE_MONTHLY variable to turn it on).`;
+    const t = this.subscribers.tiers(now, this.inbox?.chatId);
+    return `${head}\n💫 Paid tier at ${this.cfg.starsPrice} Stars/month: ${t.paid} paid · ${t.trial} on the free 30 days · ${t.free} free tier.`;
   }
 
   /** Owner /broadcast <text>: to every subscriber, through the same lead-line filter as alerts. */
@@ -825,6 +916,91 @@ export class FadeWatcher {
     } catch (err) {
       console.error("[fadewatch] tip check failed:", (err as Error).message);
     }
+    try {
+      await this.paidTierHousekeeping(now);
+    } catch (err) {
+      console.error("[fadewatch] paid-tier check failed:", (err as Error).message);
+    }
+  }
+
+  /** Free tier: one line after each round settles, to subscribers who didn't get the live alert. */
+  private async sendFreeRecaps(call: FadeCall, finalPct: number, now: number): Promise<void> {
+    if (!this.paidTierOn() || this.subscribers === null || call.rule !== undefined) return;
+    const got = new Set(this.subscribers.deliveriesOf(callKey(call)).map((d) => d.chatId));
+    const text = freeRecap(call, finalPct > 0, finalPct);
+    for (const sub of this.subscribers.list()) {
+      if (sub.chatId === this.inbox?.chatId || got.has(sub.chatId) || this.subscribers.entitled(sub.chatId, now)) continue;
+      if (sub.joinedAt > call.ts) continue; // joined after the alert
+      await this.sendToSubscriber(sub.chatId, text);
+    }
+  }
+
+  /** Live alerts are paid (Telegram Stars) when a price is set and subscribers are on. */
+  paidTierOn(): boolean {
+    return this.subscribers !== null && (this.cfg.starsPrice ?? 0) > 0;
+  }
+
+  /**
+   * First run with the paid tier on: people already subscribed get 30 days of
+   * live alerts free, and a note saying so. Then, whenever someone's paid time
+   * or trial runs out, one note that they're on the free tier.
+   */
+  async paidTierHousekeeping(now: number): Promise<void> {
+    if (!this.paidTierOn() || this.subscribers === null || this.inbox === null) return;
+    const owner = this.inbox.chatId;
+    const trial = this.subscribers.startPaidTier(now, PAID_TIER_TRIAL_MS).filter((c) => c !== owner);
+    for (const chatId of trial) await this.sendToSubscriber(chatId, TRIAL_START);
+    if (trial.length > 0) console.log(`[fadewatch] paid tier started: ${trial.length} existing subscriber(s) got 30 free days`);
+    for (const { chatId, wasPaid } of this.subscribers.dueForLapseNotice(now)) {
+      if (chatId === owner) continue;
+      if ((await this.sendToSubscriber(chatId, lapseNotice(wasPaid))) !== undefined) this.subscribers.markLapseNotice(chatId, now);
+    }
+  }
+
+  /** Telegram asks before taking a payment: check it's our plan at today's price. Must answer within 10 s. */
+  private async answerPreCheckout(q: TgPreCheckout): Promise<void> {
+    if (this.inbox === null) return;
+    const price = this.cfg.starsPrice ?? 0;
+    let error: string | undefined;
+    if (!this.paidTierOn()) error = "Live alerts aren't on sale right now. Nothing was charged.";
+    else if (q.payload !== STARS_PAYLOAD || q.currency !== "XTR") error = "That payment link isn't valid any more. Send /subscribe for a new one.";
+    else if (q.amount !== price) error = "The price has changed. Send /subscribe for a new link. Nothing was charged.";
+    try {
+      await this.inbox.answerPreCheckout(q.id, error === undefined, error);
+    } catch (err) {
+      console.error("[fadewatch] could not answer a payment check:", (err as Error).message);
+    }
+  }
+
+  /** A payment went through: record it, thank them, tell the owner (privately, in the owner chat). */
+  private async handlePayment(p: TgPayment): Promise<void> {
+    if (this.inbox === null) return;
+    if (this.subscribers === null || p.currency !== "XTR" || p.payload !== STARS_PAYLOAD) {
+      console.error("[fadewatch] a payment came in that isn't for live alerts — left for the owner to check");
+      await this.inbox.sendTo(this.inbox.chatId, `⚠️ A payment came in that isn't for live alerts (${p.amount} ${p.currency}). Charge id: ${p.chargeId}. /refund ${p.chargeId} gives it back.`).catch(() => undefined);
+      return;
+    }
+    const until = p.expiresAt ?? p.date * 1000 + STARS_SUBSCRIPTION_PERIOD_SEC * 1000;
+    const fresh = this.subscribers.recordPayment({ chatId: p.chatId, chargeId: p.chargeId, stars: p.amount, ts: p.date * 1000, until });
+    if (!fresh) return; // seen this charge already
+    console.log(`[fadewatch] a Stars payment came in${p.recurring ? " (renewal)" : ""}`);
+    await this.sendToSubscriber(p.chatId, paidThanks(until));
+    await this.inbox
+      .sendTo(this.inbox.chatId, `💫 ${p.recurring ? "Renewal" : "New subscriber"}: ${p.amount} Stars · ref ${supportRef(p.chatId)} · until ${new Date(until).toISOString().slice(0, 10)}\nTo refund: /refund ${p.chargeId}`)
+      .catch((err: Error) => console.error("[fadewatch] could not tell the owner about a payment:", err.message));
+  }
+
+  /** /stop and /purge also stop a Stars renewal, so nobody pays for alerts they don't get. */
+  private async cancelRenewal(chatId: string, now: number): Promise<boolean> {
+    const last = this.subscribers?.lastPayment(chatId);
+    if (this.inbox === null || last === undefined || last.until <= now) return false;
+    try {
+      await this.inbox.setStarsRenewal(chatId, last.chargeId, true);
+      return true;
+    } catch (err) {
+      console.error("[fadewatch] could not stop a renewal:", (err as Error).message);
+      return false;
+    }
   }
 
   /**
@@ -836,6 +1012,7 @@ export class FadeWatcher {
     let sent = 0;
     for (const { chatId, tip } of this.subscribers.dueForTip(now)) {
       if (chatId === this.inbox.chatId) continue;
+      if (this.paidTierOn() && !this.subscribers.entitled(chatId, now)) continue; // tips are about live alerts
       const id = await this.sendToSubscriber(chatId, tip);
       if (id === undefined) continue; // failed (or they blocked the bot and were purged): try again later
       this.subscribers.markTipSent(chatId, now);
@@ -922,6 +1099,7 @@ export class FadeWatcher {
         ...(answers.has(callKey(call)) ? { yourAnswer: answers.get(callKey(call)) } : {}),
       });
       console.log(`[fadewatch] reviewed ${call.symbol} @${hhmm(call.ts)} UTC → ${review.grade}`);
+      if (opts.notify !== false) await this.sendFreeRecaps(call, review.finalPct, now);
       if (!notify) continue;
       try {
         if (this.inbox !== null && call.telegramMessageId !== undefined) await this.inbox.reply(call.telegramMessageId, text);
@@ -954,7 +1132,10 @@ export class FadeWatcher {
    */
   async checkReplies(waitSec: number): Promise<void> {
     if (this.inbox === null || this.journal === null || this.outcomes === null) return;
-    const { messages, next } = await this.inbox.poll(this.state.tgOffset ?? 0, waitSec);
+    const { messages, payments, preCheckouts, next } = await this.inbox.poll(this.state.tgOffset ?? 0, waitSec);
+    // Payment checks first: Telegram gives the bot 10 seconds to answer.
+    for (const q of preCheckouts ?? []) await this.answerPreCheckout(q);
+    for (const p of payments ?? []) await this.handlePayment(p);
     if (next !== (this.state.tgOffset ?? 0)) {
       this.state.tgOffset = next;
       this.persist();
@@ -1504,6 +1685,8 @@ export function fadeWatchConfigFromEnv(opts: { lead: string; breakeven: number }
     // FADE_QUIET=off restores long alerts, "bet losing" warnings, review
     // replies and stage-change messages.
     quiet: (raw("FADE_QUIET") ?? "on").toLowerCase() !== "off",
+    // STARS_PRICE_MONTHLY: live alerts cost this many Telegram Stars a month; unset/0 = free for everyone (no paid tier).
+    starsPrice: starsPriceFrom(raw("STARS_PRICE_MONTHLY")),
     // FADE_LOSS_FROM=2026-11-20: add where losing calls settled since then. Unset/"off" = no line.
     lossFrom: (() => {
       const v = raw("FADE_LOSS_FROM");
@@ -1542,6 +1725,15 @@ function sleep(ms: number, keepGoing: () => boolean): Promise<void> {
 }
 
 const tagOf = (x: string): string => x.replace(/USDT$/, "");
+
+/** STARS_PRICE_MONTHLY: a whole number of Stars (1–10000); anything else = no paid tier. */
+export function starsPriceFrom(v: string | undefined): number {
+  if (v === undefined || v.trim() === "" || /^(off|0)$/i.test(v.trim())) return 0;
+  const n = Number(v.trim());
+  if (Number.isInteger(n) && n >= 1 && n <= 10_000) return n;
+  console.warn(`[fadewatch] STARS_PRICE_MONTHLY=${v} not understood (use a whole number of Stars, 1–10000) — paid tier off`);
+  return 0;
+}
 
 /** FADE_SKIP_WEAK_LEAD: a percent ("1.67"), "off"/"0" to send every call; unset = the default. */
 export function skipWeakLeadFrom(v: string | undefined): number {
