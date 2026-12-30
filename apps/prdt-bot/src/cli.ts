@@ -39,6 +39,7 @@ import { analyzeLeadLag, formatLeadLag, wilsonLower, DEFAULT_LEADLAG_PARAMS, typ
 import { analyzeFade, formatFade, DEFAULT_FADE_PARAMS, type FadeParams, type FadeSide } from "./analysis/fade.js";
 import { CLUSTER_NEAR, clusterGroup } from "./analysis/clusters.js";
 import { OI_FALL_PCT, oiGroup, oiTag } from "./analysis/oiTag.js";
+import { CAKE_BACKTEST, CAKE_START_EPOCH, appendCache, cakeFadeBets, fetchRounds, mightSignal, readCache, rpcPost, type CakeRound } from "./analysis/cakeFade.js";
 import { FadeWatcher, FadeJournal, NEAR_LOW_FILTER, SKIPPED_NOT_NEAR_LOW, SKIPPED_WEAK_LEAD, TOP_OF_RANGE, confirmJoined, fadeWatchConfigFromEnv, inNyOpenWindow, isNearLowCall, isTopOfRange, scoreFadeCalls, type FadeCall } from "./watch/fadeWatch.js";
 import { AaveHealthMonitor, aaveConfigFrom } from "./watch/aaveHealthRun.js";
 import { FadeOutcomeLog, TelegramInbox, callKey, formatRecord, latestOutcomes, withAutoMissed, yourRecord } from "./watch/fadeReplies.js";
@@ -1048,6 +1049,12 @@ async function cmdFadeWatch(flags: Map<string, string>): Promise<void> {
       else if (cut.w / cut.n < PRDT_BE && kept.w / Math.max(1, kept.n) > PRDT_BE)
         console.log(`  Switch candidate: weak dumps are below ${p(PRDT_BE)} and the rest above it. Turn on the skip rule.`);
       else console.log(`  Keep sending them: the weak dumps aren't clearly below ${p(PRDT_BE)}, or the rest isn't above it.`);
+    }
+    // Shadow · PancakeSwap BNB fade: read from the chain, never bet.
+    try {
+      await cakeFadeSection();
+    } catch (err) {
+      console.log(`\nShadow · PancakeSwap BNB fade — couldn't read the chain this time (${(err as Error).message})`);
     }
     // Confidence ladder: where the bot stands, and how the dip sandwiches did.
     let stage: Stage = "skeptical";
@@ -2517,4 +2524,42 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error(err);
     process.exit(1);
   });
+}
+
+/** Report section: the PancakeSwap Prediction BNB fade, tracked forward from CAKE_START_EPOCH. */
+async function cakeFadeSection(): Promise<void> {
+  const p = (x: number): string => `${(x * 100).toFixed(1)}%`;
+  const path = process.env.CAKE_ROUNDS_PATH ?? "./data/cake-rounds.jsonl";
+  const cached = readCache(path);
+  const from = cached.length === 0 ? CAKE_START_EPOCH - 6 : Math.max(...cached.map((r) => r.e)) + 1;
+  const fresh = await fetchRounds(rpcPost(process.env.CAKE_RPC ?? "https://bsc-dataseed.binance.org"), from);
+  const by = new Map<number, CakeRound>([...cached, ...fresh].map((r) => [r.e, r]));
+  for (const r of fresh) {
+    if (!mightSignal(r, by.get(r.e - 6))) continue;
+    // The BNB price a bettor could act on: the last 1m close at least 30 s before lock.
+    const cutoff = r.lock * 1000 - 30_000;
+    try {
+      const page = await fetchKlines({ symbol: "BNBUSDT", interval: "1m", limit: 3, endTime: cutoff });
+      const done = page.filter((c) => c.closeTime <= cutoff);
+      r.dp = done[done.length - 1]?.close ?? null;
+    } catch {
+      r.dp = null;
+    }
+  }
+  appendCache(path, fresh);
+  const all = [...by.values()].sort((a, b) => a.e - b.e);
+  const line = (label: string, useLock: boolean) => {
+    const bets = cakeFadeBets(all, useLock).filter((b) => b.e >= CAKE_START_EPOCH);
+    const n = bets.length, w = bets.filter((b) => b.won).length;
+    const ev = n ? bets.reduce((x, b) => x + b.ret, 0) / n - 1 : 0;
+    return { n, text: `  ${label.padEnd(40)} n=${String(n).padStart(4)}  ${n ? `win ${p(w / n)} (95% floor ${p(wilsonLower(w, n))}) · EV ${ev >= 0 ? "+" : ""}${(ev * 100).toFixed(1)}%/bet` : "—"}` };
+  };
+  const tracked = all.filter((r) => r.e >= CAKE_START_EPOCH);
+  console.log(`\nShadow · PancakeSwap BNB fade (BNB up ≥1% in 30 min → DOWN, 5-min round) — read from the chain, never bet`);
+  console.log(`  ${tracked.length} rounds tracked since round ${CAKE_START_EPOCH}${tracked.length ? ` (${new Date(tracked[0]!.lock * 1000).toISOString().slice(0, 10)} on)` : ""}`);
+  const live = line("price 30 s before lock (what you'd see)", false);
+  console.log(live.text);
+  console.log(line("lock price (the backtest's definition)", true).text);
+  console.log(`  Backtest: ${CAKE_BACKTEST.n} bets, ${p(CAKE_BACKTEST.win)} won, +${(CAKE_BACKTEST.ev * 100).toFixed(1)}%/bet in a falling year; one of ~20 rules tried.`);
+  console.log(live.n < 300 ? `  Judge it at 300 bets (${live.n} so far, about 2–3 a day).` : `  300+ bets: compare with the backtest before risking anything. Pools are ~2 BNB, so your stake moves the payout.`);
 }
