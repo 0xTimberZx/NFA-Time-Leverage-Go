@@ -86,6 +86,7 @@ const call: FadeCall = {
 /** A fake Telegram: queue updates for getUpdates, record every sendMessage. */
 function fakeTelegram(opts: { blocked?: Set<string> } = {}) {
   const sent: Record<string, unknown>[] = [];
+  const calls: Record<string, unknown>[] = [];
   let queue: unknown[] = [];
   let nextId = 900;
   let updateId = 1;
@@ -100,6 +101,9 @@ function fakeTelegram(opts: { blocked?: Set<string> } = {}) {
     if (opts.blocked?.has(String(body["chat_id"]))) {
       return new Response(JSON.stringify({ ok: false, description: "Forbidden: bot was blocked by the user" }), { status: 403 });
     }
+    calls.push({ method, ...body });
+    if (method === "createInvoiceLink") return new Response(JSON.stringify({ ok: true, result: "https://t.me/$inv" }), { status: 200 });
+    if (method !== "sendMessage") return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
     sent.push(body);
     return new Response(JSON.stringify({ ok: true, result: { message_id: nextId++ } }), { status: 200 });
   });
@@ -108,15 +112,16 @@ function fakeTelegram(opts: { blocked?: Set<string> } = {}) {
       update_id: updateId++,
       message: { message_id: 100 + updateId, date: 1_700, text, chat: { id: chatId }, ...(replyTo === undefined ? {} : { reply_to_message: { message_id: replyTo } }) },
     });
-  return { sent, say };
+  const push = (u: Record<string, unknown>) => queue.push({ update_id: updateId++, ...u });
+  return { sent, calls, say, push };
 }
 
-async function watcherWith(dir: string, store: SubscriberStore | null) {
+async function watcherWith(dir: string, store: SubscriberStore | null, extra: Partial<FadeWatchConfig> = {}) {
   const { FadeWatcher } = await import("./fadeWatch.js");
   const { TelegramInbox } = await import("./fadeReplies.js");
   const { AlertDispatcher } = await import("../alerts.js");
   writeFileSync(join(dir, "j.jsonl"), JSON.stringify(call) + "\n");
-  return new FadeWatcher(cfg(dir), new AlertDispatcher([]), undefined, new TelegramInbox("TOKEN", OWNER, { attempts: 1, baseDelayMs: 0, sleep: async () => {} }), null, store);
+  return new FadeWatcher({ ...cfg(dir), ...extra }, new AlertDispatcher([]), undefined, new TelegramInbox("TOKEN", OWNER, { attempts: 1, baseDelayMs: 0, sleep: async () => {} }), null, store);
 }
 
 describe("FadeWatcher with direct-message subscribers", () => {
@@ -335,5 +340,167 @@ describe("/record, /help and owner commands", () => {
     tg.say(OWNER, "/status");
     await w.checkReplies(0);
     expect(tg.sent.map((m) => String(m["text"]))).toEqual([expect.stringContaining("The bot's live record")]);
+  });
+});
+
+describe("paid tier (Telegram Stars)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+  const D = 86_400_000;
+  const alert = { symbol: "BTCUSDT", timeframeMin: 30, direction: "UP", confidence: 0, entryPrice: 100, reason: "why", strategy: "fade-watch", live: false, ts: 1 };
+  type Priv = {
+    broadcastAlert(a: unknown, key: string, now: number): Promise<void>;
+    sendFreeRecaps(c: FadeCall, finalPct: number, now: number): Promise<void>;
+    paidTierHousekeeping(now: number): Promise<void>;
+  };
+
+  it("starsPriceFrom reads a whole number of Stars, anything else is off", async () => {
+    const { starsPriceFrom } = await import("./fadeWatch.js");
+    expect(starsPriceFrom(undefined)).toBe(0);
+    expect(starsPriceFrom("off")).toBe(0);
+    expect(starsPriceFrom("500")).toBe(500);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(starsPriceFrom("4.5")).toBe(0);
+    expect(starsPriceFrom("lots")).toBe(0);
+  });
+
+  it("off by default: everyone gets live alerts, /subscribe says they're free", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "paidoff-"));
+    const store = new SubscriberStore(join(dir, "subs.enc.json"), "key");
+    store.add(SUB, 0);
+    const tg = fakeTelegram();
+    const w = await watcherWith(dir, store);
+    await (w as unknown as Priv).broadcastAlert(alert, "k", 1);
+    expect(tg.sent.at(-1)).toMatchObject({ chat_id: SUB });
+    tg.say(SUB, "/subscribe");
+    await w.checkReplies(0);
+    expect(String(tg.sent.at(-1)!["text"])).toContain("free right now");
+  });
+
+  it("existing subscribers get 30 free days and one note; new ones are free tier; lapse note once", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "paidtrial-"));
+    const store = new SubscriberStore(join(dir, "subs.enc.json"), "key");
+    store.add(SUB, 0);
+    const tg = fakeTelegram();
+    const w = await watcherWith(dir, store, { starsPrice: 500 });
+    const priv = w as unknown as Priv;
+    await priv.paidTierHousekeeping(10 * D);
+    await priv.paidTierHousekeeping(11 * D); // only once
+    expect(tg.sent.filter((m) => String(m["text"]).includes("free for the next 30 days"))).toHaveLength(1);
+    store.add("888", 12 * D); // joined after launch: free tier
+
+    await priv.broadcastAlert(alert, "k1", 12 * D);
+    expect(tg.sent.at(-1)).toMatchObject({ chat_id: SUB });
+    expect(tg.sent.filter((m) => m["chat_id"] === "888")).toEqual([]);
+
+    // The free-tier subscriber gets a one-line result after the round; the trial one doesn't.
+    await priv.sendFreeRecaps({ ...call, ts: 12 * D + 1 }, 0.003, 12 * D + 2);
+    const recap = tg.sent.at(-1)!;
+    expect(recap).toMatchObject({ chat_id: "888" });
+    expect(String(recap["text"])).toMatch(/BTC UP call at .* UTC: won \(\+0\.30%\)/);
+    expect(tg.sent.filter((m) => m["chat_id"] === SUB && String(m["text"]).includes("call at"))).toEqual([]);
+
+    // Trial over: one note, then no more live alerts.
+    await priv.paidTierHousekeeping(41 * D);
+    await priv.paidTierHousekeeping(42 * D);
+    expect(tg.sent.filter((m) => m["chat_id"] === SUB && String(m["text"]).includes("free 30 days of live alerts have ended"))).toHaveLength(1);
+    const before = tg.sent.length;
+    await priv.broadcastAlert(alert, "k2", 43 * D);
+    expect(tg.sent.length).toBe(before);
+  });
+
+  it("/subscribe sends a 30-day Stars link; the payment is checked, recorded, thanked and shown to the owner", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "paidpay-"));
+    const store = new SubscriberStore(join(dir, "subs.enc.json"), "key");
+    const tg = fakeTelegram();
+    const w = await watcherWith(dir, store, { starsPrice: 500 });
+    tg.say(SUB, "/start");
+    tg.say(SUB, "/subscribe");
+    await w.checkReplies(0);
+    expect(String(tg.sent[0]!["text"])).toContain("free tier");
+    const inv = tg.calls.find((c) => c["method"] === "createInvoiceLink")!;
+    expect(inv).toMatchObject({ currency: "XTR", prices: [{ amount: 500 }], subscription_period: 2_592_000, payload: "live-alerts-monthly-v1" });
+    expect(String(tg.sent.at(-1)!["text"])).toContain("https://t.me/$inv");
+
+    // Pre-checkout: right price → yes; wrong price → no.
+    tg.push({ pre_checkout_query: { id: "q1", from: { id: Number(SUB) }, currency: "XTR", total_amount: 500, invoice_payload: "live-alerts-monthly-v1" } });
+    tg.push({ pre_checkout_query: { id: "q2", from: { id: Number(SUB) }, currency: "XTR", total_amount: 250, invoice_payload: "live-alerts-monthly-v1" } });
+    await w.checkReplies(0);
+    const answers = tg.calls.filter((c) => c["method"] === "answerPreCheckoutQuery");
+    expect(answers[0]).toMatchObject({ pre_checkout_query_id: "q1", ok: true });
+    expect(answers[1]).toMatchObject({ pre_checkout_query_id: "q2", ok: false });
+
+    const exp = Math.floor(Date.now() / 1000) + 30 * 86_400;
+    const paidMsg = {
+      message: {
+        message_id: 50, date: Math.floor(Date.now() / 1000), chat: { id: SUB },
+        successful_payment: { currency: "XTR", total_amount: 500, invoice_payload: "live-alerts-monthly-v1", telegram_payment_charge_id: "ch_1", subscription_expiration_date: exp, is_recurring: true, is_first_recurring: true },
+      },
+    };
+    tg.push(paidMsg);
+    tg.push(paidMsg); // a repeat is ignored
+    await w.checkReplies(0);
+    expect(store.entitled(SUB, Date.now())).toBe(true);
+    expect(tg.sent.filter((m) => String(m["text"]).startsWith("💫 Thanks"))).toHaveLength(1);
+    const ownerNote = tg.sent.find((m) => m["chat_id"] === OWNER)!;
+    expect(String(ownerNote["text"])).toContain("/refund ch_1");
+    expect(String(ownerNote["text"])).not.toContain(SUB);
+
+    // Now paid: live alerts reach them, and /subscribe says so instead of sending a link.
+    await (w as unknown as Priv).broadcastAlert(alert, "k3", Date.now());
+    expect(tg.sent.at(-1)).toMatchObject({ chat_id: SUB });
+    tg.say(SUB, "/subscribe");
+    await w.checkReplies(0);
+    expect(String(tg.sent.at(-1)!["text"])).toContain("paid until");
+
+    // /stop cancels the renewal.
+    tg.say(SUB, "/stop");
+    await w.checkReplies(0);
+    expect(tg.calls.find((c) => c["method"] === "editUserStarSubscription")).toMatchObject({ telegram_payment_charge_id: "ch_1", is_canceled: true });
+    expect(String(tg.sent.at(-1)!["text"])).toContain("won't renew");
+  });
+
+  it("owner /refund gives the Stars back and ends the paid time; /paysupport reaches the owner under a ref, /answer replies", async () => {
+    const { supportRef } = await import("./subscribers.js");
+    const dir = mkdtempSync(join(tmpdir(), "paidrefund-"));
+    const store = new SubscriberStore(join(dir, "subs.enc.json"), "key");
+    const now = Date.now();
+    store.recordPayment({ chatId: SUB, chargeId: "ch_9", stars: 500, ts: now, until: now + 30 * D });
+    const tg = fakeTelegram();
+    const w = await watcherWith(dir, store, { starsPrice: 500 });
+
+    tg.say(SUB, "/paysupport charged twice?");
+    await w.checkReplies(0);
+    const help = tg.sent.find((m) => m["chat_id"] === OWNER)!;
+    expect(String(help["text"])).toContain(`ref ${supportRef(SUB)}`);
+    expect(String(help["text"])).toContain("charged twice?");
+
+    tg.say(OWNER, `/answer ${supportRef(SUB)} Refunded, sorry!`);
+    tg.say(SUB, "/refund ch_9"); // not theirs to use
+    tg.say(OWNER, "/refund ch_9");
+    await w.checkReplies(0);
+    expect(tg.sent.some((m) => m["chat_id"] === SUB && String(m["text"]).includes("Refunded, sorry!"))).toBe(true);
+    expect(tg.sent.some((m) => m["chat_id"] === SUB && String(m["text"]).includes("for the bot's owner"))).toBe(true);
+    expect(tg.calls.find((c) => c["method"] === "refundStarPayment")).toMatchObject({ user_id: Number(SUB), telegram_payment_charge_id: "ch_9" });
+    expect(store.entitled(SUB, Date.now() + 1)).toBe(false);
+  });
+
+  it("/subs shows paid, trial and free counts; /terms and /help cover the paid tier and never mention CORE", async () => {
+    const { TERMS, WELCOME_FREE, HELP_PAID_EXTRA, TRIAL_START, PAY_SUPPORT, lapseNotice, subscribeOffer, freeRecap } = await import("./subscribers.js");
+    for (const t of [TERMS, WELCOME_FREE, HELP_PAID_EXTRA, TRIAL_START, PAY_SUPPORT, lapseNotice(true), subscribeOffer(500), freeRecap(call, true, 0.01)]) expect(t).not.toMatch(/core/i);
+    expect(TERMS).toContain("Not financial advice");
+    const dir = mkdtempSync(join(tmpdir(), "paidsubs-"));
+    const store = new SubscriberStore(join(dir, "subs.enc.json"), "key");
+    const now = Date.now();
+    store.add("1", now);
+    store.add("2", now);
+    store.recordPayment({ chatId: "3", chargeId: "c", stars: 500, ts: now, until: now + D });
+    const tg = fakeTelegram();
+    const w = await watcherWith(dir, store, { starsPrice: 500 });
+    tg.say(OWNER, "/subs");
+    await w.checkReplies(0);
+    expect(String(tg.sent.at(-1)!["text"])).toContain("1 paid · 0 on the free 30 days · 2 free tier");
   });
 });

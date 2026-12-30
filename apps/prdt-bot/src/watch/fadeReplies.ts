@@ -315,6 +315,9 @@ export const DEFAULT_RETRY: RetryPolicy = {
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
 };
 
+/** Telegram's only subscription period for Stars: 30 days. */
+export const STARS_SUBSCRIPTION_PERIOD_SEC = 30 * 86_400;
+
 /** Thin Telegram Bot API client for reading replies and answering them. */
 export class TelegramInbox {
   constructor(
@@ -377,19 +380,38 @@ export class TelegramInbox {
    * Unread messages stay queued at Telegram (offset only advances on success),
    * so a failed poll delays replies — it never loses them.
    */
-  async poll(offset: number, waitSec: number): Promise<{ messages: TgMessage[]; next: number }> {
+  async poll(
+    offset: number,
+    waitSec: number
+  ): Promise<{ messages: TgMessage[]; payments: TgPayment[]; preCheckouts: TgPreCheckout[]; next: number }> {
     const timeout = Math.max(0, Math.floor(waitSec));
     // Give the long poll its full hold plus slack before calling it dead.
     const result = await this.call<TgUpdate[]>(
       "getUpdates",
-      { offset, timeout, allowed_updates: ["message"] },
+      { offset, timeout, allowed_updates: ["message", "pre_checkout_query"] },
       (timeout + 10) * 1000
     );
     let next = offset;
     const messages: TgMessage[] = [];
+    const payments: TgPayment[] = [];
+    const preCheckouts: TgPreCheckout[] = [];
     for (const u of result ?? []) {
       next = Math.max(next, u.update_id + 1);
+      const q = u.pre_checkout_query;
+      if (q !== undefined) {
+        preCheckouts.push({ id: q.id, userId: String(q.from.id), currency: q.currency, amount: q.total_amount, payload: q.invoice_payload });
+        continue;
+      }
       const msg = u.message;
+      const paid = msg?.successful_payment;
+      if (msg !== undefined && paid !== undefined) {
+        payments.push({
+          chatId: String(msg.chat.id), messageId: msg.message_id, date: msg.date, currency: paid.currency, amount: paid.total_amount,
+          payload: paid.invoice_payload, chargeId: paid.telegram_payment_charge_id, recurring: paid.is_recurring === true,
+          ...(paid.subscription_expiration_date === undefined ? {} : { expiresAt: paid.subscription_expiration_date * 1000 }),
+        });
+        continue;
+      }
       if (msg?.text === undefined) continue;
       messages.push({
         messageId: msg.message_id,
@@ -399,7 +421,34 @@ export class TelegramInbox {
         ...(msg.reply_to_message === undefined ? {} : { replyToMessageId: msg.reply_to_message.message_id }),
       });
     }
-    return { messages, next };
+    return { messages, payments, preCheckouts, next };
+  }
+
+  /** Say yes or no to a payment Telegram is about to take. */
+  async answerPreCheckout(id: string, ok: boolean, error?: string): Promise<void> {
+    await this.call("answerPreCheckoutQuery", { pre_checkout_query_id: id, ok, ...(ok || error === undefined ? {} : { error_message: error }) }, 8_000);
+  }
+
+  /** A link that starts a monthly Stars subscription (renewed by Telegram every 30 days). */
+  async starsSubscriptionLink(o: { title: string; description: string; payload: string; stars: number }): Promise<string> {
+    return await this.call<string>(
+      "createInvoiceLink",
+      {
+        title: o.title, description: o.description, payload: o.payload, currency: "XTR",
+        prices: [{ label: o.title, amount: o.stars }], subscription_period: STARS_SUBSCRIPTION_PERIOD_SEC,
+      },
+      15_000
+    );
+  }
+
+  /** Stop (or restart) a Stars subscription renewing; the period already paid for still runs. */
+  async setStarsRenewal(userId: string, chargeId: string, cancel: boolean): Promise<void> {
+    await this.call("editUserStarSubscription", { user_id: Number(userId), telegram_payment_charge_id: chargeId, is_canceled: cancel }, 15_000);
+  }
+
+  /** Give a Stars payment back. */
+  async refundStars(userId: string, chargeId: string): Promise<void> {
+    await this.call("refundStarPayment", { user_id: Number(userId), telegram_payment_charge_id: chargeId }, 15_000);
   }
 
   async reply(replyTo: number, text: string): Promise<void> {
@@ -434,5 +483,44 @@ interface TgUpdate {
     text?: string;
     chat: { id: number | string };
     reply_to_message?: { message_id: number };
+    successful_payment?: {
+      currency: string;
+      total_amount: number;
+      invoice_payload: string;
+      telegram_payment_charge_id: string;
+      subscription_expiration_date?: number;
+      is_recurring?: boolean;
+      is_first_recurring?: boolean;
+    };
   };
+  pre_checkout_query?: {
+    id: string;
+    from: { id: number };
+    currency: string;
+    total_amount: number;
+    invoice_payload: string;
+  };
+}
+
+/** A Stars payment that went through (Telegram sends it as a message with no text). */
+export interface TgPayment {
+  chatId: string;
+  messageId: number;
+  date: number; // unix seconds
+  currency: string;
+  amount: number;
+  payload: string;
+  chargeId: string;
+  /** When this period of a subscription ends (ms); absent for one-off payments. */
+  expiresAt?: number;
+  recurring: boolean;
+}
+
+/** Telegram asking whether to go ahead with a payment: answer within 10 seconds. */
+export interface TgPreCheckout {
+  id: string;
+  userId: string;
+  currency: string;
+  amount: number;
+  payload: string;
 }

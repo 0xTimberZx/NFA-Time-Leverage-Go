@@ -189,6 +189,9 @@ jobs:
           # Encrypts the direct-message subscriber list (data/fade-subscribers.enc.json).
           # Unset = alerts go to the owner chat only. Never change it once set, or the list can't be read.
           SUBSCRIBER_KEY: ${{ secrets.SUBSCRIBER_KEY }}
+          # Paid tier: live alerts cost this many Telegram Stars a month (a repository variable, not a secret).
+          # Unset = no paid tier, every subscriber gets live alerts. Needs SUBSCRIBER_KEY.
+          STARS_PRICE_MONTHLY: ${{ vars.STARS_PRICE_MONTHLY }}
           # Hourly Deribit BTC option-positioning snapshots (data/deribit-oi.jsonl) for a later
           # pin test. Logging only, never alerts. Set the DERIBIT_LOG variable to "off" to stop.
           DERIBIT_LOG: ${{ vars.DERIBIT_LOG }}

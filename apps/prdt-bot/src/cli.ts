@@ -1131,6 +1131,13 @@ async function cmdFadeWatch(flags: Map<string, string>): Promise<void> {
         { command: "start", description: "Get the fade alerts by direct message" },
         { command: "record", description: "The bot's live record, and yours" },
         { command: "streak", description: "Current, best and average winning streaks" },
+        ...((watchCfg.starsPrice ?? 0) > 0
+          ? [
+              { command: "subscribe", description: "Live alerts for a monthly Stars subscription" },
+              { command: "terms", description: "Terms of the paid tier" },
+              { command: "paysupport", description: "Help with a payment" },
+            ]
+          : []),
         { command: "stop", description: "Stop the alerts (your record is kept)" },
         { command: "purge", description: "Delete everything held about you" },
         { command: "help", description: "All commands, and what the bot keeps" },
