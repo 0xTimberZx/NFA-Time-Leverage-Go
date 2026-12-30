@@ -1,0 +1,19 @@
+3458 fade setups 2024-12-31 → 2026-12-30 (23.9 months), OKX 5m. Stake $10 at 1.85x.
+(One position per coin at a time; top of range = pos ≥ 0.8 of the 24h band.)
+
+BTC + ETH (the alerts)
+  every call (before Dec 30)       n=3458 (145/mo)  win 56.5% (floor 54.8%)  +156.9 stakes = +$1569 (+$66/mo)  worst drawdown -34.0 stakes  halves 55.4% / 57.5%
+  CURRENT: skip top of range       n=3268 (137/mo)  win 56.9% (floor 55.2%)  +173.0 stakes = +$1730 (+$72/mo)  worst drawdown -33.3 stakes  halves 55.8% / 58.0%
+  skip weak CORE only              n=2298 ( 96/mo)  win 57.7% (floor 55.6%)  +153.2 stakes = +$1532 (+$64/mo)  worst drawdown -32.1 stakes  halves 55.6% / 59.6%
+  skip both                        n=2173 ( 91/mo)  win 58.4% (floor 56.4%)  +176.5 stakes = +$1765 (+$74/mo)  worst drawdown -33.8 stakes  halves 55.8% / 61.1%
+    the top-of-range calls alone   n= 190 (  8/mo)  win 49.5% (floor 42.4%)  -16.1 stakes = −$161 (−$7/mo)  worst drawdown -22.9 stakes  halves 49.4% / 49.5%
+    the weak-CORE calls alone      n=1160 ( 48/mo)  win 54.2% (floor 51.3%)  +3.7 stakes = +$37 (+$2/mo)  worst drawdown -42.6 stakes  halves 55.1% / 53.3%
+
+BTC only (the executor)
+  every call (before Dec 30)       n=1675 ( 70/mo)  win 56.6% (floor 54.2%)  +78.8 stakes = +$788 (+$33/mo)  worst drawdown -23.3 stakes  halves 55.2% / 57.9%
+  CURRENT: skip top of range       n=1578 ( 66/mo)  win 57.0% (floor 54.6%)  +87.0 stakes = +$870 (+$36/mo)  worst drawdown -21.9 stakes  halves 55.5% / 58.5%
+  skip weak CORE only              n=1118 ( 47/mo)  win 57.9% (floor 55.0%)  +79.0 stakes = +$790 (+$33/mo)  worst drawdown -22.4 stakes  halves 54.6% / 61.0%
+  skip both                        n=1052 ( 44/mo)  win 58.8% (floor 55.8%)  +93.1 stakes = +$931 (+$39/mo)  worst drawdown -23.0 stakes  halves 54.9% / 62.6%
+    the top-of-range calls alone   n=  97 (  4/mo)  win 49.5% (floor 39.7%)  -8.2 stakes = −$82 (−$3/mo)  worst drawdown -12.2 stakes  halves 51.0% / 47.9%
+    the weak-CORE calls alone      n= 557 ( 23/mo)  win 54.0% (floor 49.9%)  -0.1 stakes = −$1 (−$0/mo)  worst drawdown -32.0 stakes  halves 56.4% / 51.8%
+
