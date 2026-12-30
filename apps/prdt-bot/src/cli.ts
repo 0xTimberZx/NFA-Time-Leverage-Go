@@ -1129,10 +1129,11 @@ async function cmdFadeWatch(flags: Map<string, string>): Promise<void> {
     await inbox
       .setCommands([
         { command: "start", description: "Get the fade alerts by direct message" },
+        { command: "record", description: "The bot's live record, and yours" },
         { command: "streak", description: "Current, best and average winning streaks" },
         { command: "stop", description: "Stop the alerts (your record is kept)" },
         { command: "purge", description: "Delete everything held about you" },
-        { command: "help", description: "What this bot does and what it keeps" },
+        { command: "help", description: "All commands, and what the bot keeps" },
       ])
       .catch((err: Error) => console.error("[fadewatch] could not set the command menu:", err.message));
   }
