@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { SubscriberStore, decrypt, encrypt, parseCommand, DELIVERY_KEEP_MS } from "./subscribers.js";
+import { SubscriberStore, decrypt, encrypt, parseCommand, broadcastText, formatBotRecord, DELIVERY_KEEP_MS } from "./subscribers.js";
 import type { FadeCall, FadeWatchConfig } from "./fadeWatch.js";
 
 const tmp = () => join(mkdtempSync(join(tmpdir(), "subs-")), "subs.enc.json");
@@ -65,6 +65,8 @@ describe("parseCommand", () => {
     ["/start", "start"], ["/start _tgr_5sJHKpUyODk5", "start"], ["/START", "start"], ["/start@TPeeper_bot", "start"],
     ["/stop", "stop"], ["/unsubscribe", "stop"], ["/purge", "purge"], ["/delete", "purge"], ["/purge confirm", "purge-confirm"],
     ["/purge_confirm", "purge-confirm"], ["/help", "help"], ["won", null], ["/whatever", null], ["start", null],
+    ["/record", "record"], ["/status", "record"], ["/stats@TPeeper_bot", "record"], ["/subs", "subs"],
+    ["/broadcast", "broadcast"], ["/broadcast Hello\nall", "broadcast"], ["record", null],
   ])("%s → %s", (text, want) => expect(parseCommand(text)).toBe(want));
 });
 
@@ -218,8 +220,9 @@ describe("quiet-day tips", () => {
 
 describe("subscriber texts", () => {
   it("welcome, purge and tips never mention CORE", async () => {
-    const { WELCOME, PURGE_ASK, TIPS, purgeDone } = await import("./subscribers.js");
-    for (const t of [WELCOME, PURGE_ASK, ...TIPS, purgeDone({ subscribed: true, deliveries: 1, outcomes: 1 })]) expect(t).not.toMatch(/core/i);
+    const { WELCOME, HELP, PURGE_ASK, TIPS, purgeDone } = await import("./subscribers.js");
+    const record = formatBotRecord([true, false, true], 0, 3_600_000);
+    for (const t of [WELCOME, HELP, PURGE_ASK, record, ...TIPS, purgeDone({ subscribed: true, deliveries: 1, outcomes: 1 })]) expect(t).not.toMatch(/core/i);
   });
 });
 
@@ -235,5 +238,102 @@ describe("/streak", () => {
     await w.checkReplies(0);
     expect(tg.sent.map((m) => m["chat_id"])).toEqual([OWNER, SUB]);
     for (const m of tg.sent) expect(String(m["text"])).toContain("No settled calls yet");
+  });
+});
+
+describe("broadcastText", () => {
+  it("keeps the owner's text as typed", () => {
+    expect(broadcastText("/broadcast Heads up: NO alerts\ntonight")).toBe("Heads up: NO alerts\ntonight");
+    expect(broadcastText("/broadcast@TPeeper_bot  hi ")).toBe("hi");
+    expect(broadcastText("/broadcast")).toBe("");
+  });
+});
+
+describe("formatBotRecord", () => {
+  it("shows the win rate against the 54.1% breakeven, the current run and the last alert", () => {
+    const results = [...Array<boolean>(58).fill(true), ...Array<boolean>(40).fill(false), true, true];
+    const t = formatBotRecord(results, 0, 3 * 3_600_000);
+    expect(t).toContain("60 won of 100 settled calls: 60.0%, above the 54.1% breakeven at PRDT's 1.85x payout");
+    expect(t).toContain("Current run: 2 wins in a row.");
+    expect(t).toContain("Last alert: 3 h ago.");
+    expect(formatBotRecord([true, false], null, 0)).toContain("below the 54.1% breakeven");
+    expect(formatBotRecord([false], null, 0)).toContain("1 loss in a row");
+    expect(formatBotRecord([], null, 0)).toContain("No settled calls yet");
+  });
+});
+
+describe("/record, /help and owner commands", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("a subscriber's /record shows the bot's record and their own tally, never the owner's", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "faderec-"));
+    const store = new SubscriberStore(join(dir, "subs.enc.json"), "key");
+    store.add(SUB, 0);
+    store.recordDelivery({ key: "BTCUSDT@999999", chatId: SUB, messageId: 901, ts: 1_000_000 }, 1_000_000);
+    store.addOutcome(SUB, { ts: 2_900_000, symbol: "BTCUSDT", barClose: 999_999, outcome: "won", text: "won" });
+    const tg = fakeTelegram();
+    const w = await watcherWith(dir, store);
+    vi.spyOn(Date, "now").mockReturnValue(3_000_000);
+    tg.say(SUB, "/record");
+    await w.checkReplies(0);
+    vi.restoreAllMocks();
+    const text = String(tg.sent.at(-1)!["text"]);
+    expect(tg.sent.at(-1)).toMatchObject({ chat_id: SUB });
+    expect(text).toContain("The bot's live record");
+    expect(text).toContain("Your record: 1 won · 0 lost · 0 missed");
+    expect(text).not.toMatch(/core/i);
+  });
+
+  it("/help lists the commands; /start twice says already subscribed", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "fadehelp-"));
+    const store = new SubscriberStore(join(dir, "subs.enc.json"), "key");
+    const tg = fakeTelegram();
+    const w = await watcherWith(dir, store);
+    tg.say(SUB, "/help");
+    tg.say(SUB, "/start");
+    tg.say(SUB, "/start");
+    await w.checkReplies(0);
+    const texts = tg.sent.map((m) => String(m["text"]));
+    expect(texts[0]).toContain("/record");
+    expect(texts[0]).toContain("send /start");
+    expect(texts[1]).toContain("You're subscribed");
+    expect(texts[2]).toContain("already subscribed");
+    expect(store.list()).toHaveLength(1);
+  });
+
+  it("/subs and /broadcast work only in the owner chat; /broadcast reaches every subscriber but the owner", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "fadeowner-"));
+    const store = new SubscriberStore(join(dir, "subs.enc.json"), "key");
+    store.add(SUB, Date.now());
+    store.add("888", 0);
+    store.add(OWNER, 0);
+    const tg = fakeTelegram();
+    const w = await watcherWith(dir, store);
+    tg.say(SUB, "/subs");
+    tg.say(SUB, "/broadcast hi");
+    await w.checkReplies(0);
+    expect(tg.sent.map((m) => String(m["text"]))).toEqual([expect.stringContaining("for the bot's owner"), expect.stringContaining("for the bot's owner")]);
+
+    tg.sent.length = 0;
+    tg.say(OWNER, "/subs");
+    tg.say(OWNER, "/broadcast No alerts tonight: Binance maintenance.");
+    tg.say(OWNER, "/broadcast");
+    await w.checkReplies(0);
+    expect(String(tg.sent[0]!["text"])).toContain("2 subscribers by direct message (you not counted), 1 joined in the last 7 days");
+    expect(String(tg.sent[0]!["text"])).not.toContain(SUB);
+    const notes = tg.sent.filter((m) => String(m["text"]).includes("Binance maintenance"));
+    expect(notes.map((m) => m["chat_id"]).sort()).toEqual([SUB, "888"]);
+    expect(String(tg.sent.at(-2)!["text"])).toContain("Sent to 2 of 2 subscribers");
+    expect(String(tg.sent.at(-1)!["text"])).toContain("Usage: /broadcast");
+  });
+
+  it("in the owner chat /record stays the owner's own record command; /status shows the bot's", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "fadeownrec-"));
+    const tg = fakeTelegram();
+    const w = await watcherWith(dir, new SubscriberStore(join(dir, "subs.enc.json"), "key"));
+    tg.say(OWNER, "/record");
+    tg.say(OWNER, "/status");
+    await w.checkReplies(0);
+    expect(tg.sent.map((m) => String(m["text"]))).toEqual([expect.stringContaining("The bot's live record")]);
   });
 });

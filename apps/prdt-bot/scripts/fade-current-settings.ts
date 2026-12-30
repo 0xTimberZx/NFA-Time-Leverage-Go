@@ -81,3 +81,25 @@ for (const [title, f] of [["BTC + ETH (the alerts)", (_: Call) => true], ["BTC o
   row("    the weak-CORE calls alone", g.filter(weak));
   console.log("");
 }
+
+// Month by month: the alerts as set now (BTC+ETH, skip top of range) at PRDT's 1.85x, and
+// the executor as set now (BTC only, skip both) at Speed Markets' 1.76x.
+const month = (t: number) => new Date(t).toISOString().slice(0, 7);
+const alerts = calls.filter((c) => !c.top);
+const exec = calls.filter((c) => c.sym === "BTCUSDT" && !c.top && !weak(c));
+const months_ = [...new Set(calls.map((c) => month(c.t)))].sort();
+const m = (g: Call[], mo: string, pay: number) => {
+  const x = g.filter((c) => month(c.t) === mo), w = x.filter((c) => c.won).length;
+  return { n: x.length, w, u: w * (pay - 1) - (x.length - w) };
+};
+console.log("Month     | alerts (BTC+ETH, skip top) @1.85x      | executor (BTC, both skips) @1.76x");
+let la = 0, le = 0;
+for (const mo of months_) {
+  const a = m(alerts, mo, 1.85), e = m(exec, mo, 1.76);
+  if (a.u < 0) la++;
+  if (e.u < 0) le++;
+  const f = (r: { n: number; w: number; u: number }) =>
+    `n=${String(r.n).padStart(3)} ${r.n ? ((r.w / r.n) * 100).toFixed(0).padStart(3) : "  —"}%  ${r.u >= 0 ? "+" : "−"}$${Math.abs(r.u * stake).toFixed(0).padStart(3)}${r.u < 0 ? " ✗" : "  "}`;
+  console.log(`${mo}   | ${f(a).padEnd(38)} | ${f(e)}`);
+}
+console.log(`\nLosing months: alerts ${la} of ${months_.length} · executor ${le} of ${months_.length} (first and last months are partial).`);

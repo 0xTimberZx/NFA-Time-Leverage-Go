@@ -22,9 +22,9 @@ import { vaBreakSignal } from "../analysis/vaBreakout.js";
 import { CLUSTER_LOOKBACK_BARS, clusterTag, type ClusterTag } from "../analysis/clusters.js";
 import type { OiTag } from "../analysis/oiTag.js";
 import type { Dir } from "../analysis/prdtJournal.js";
-import { FadeOutcomeLog, callKey, handleReplies, latestOutcomes, TelegramError, type TelegramInbox, type TgMessage } from "./fadeReplies.js";
+import { FadeOutcomeLog, callKey, formatRecord, handleReplies, latestOutcomes, withAutoMissed, yourRecord, TelegramError, type TelegramInbox, type TgMessage } from "./fadeReplies.js";
 import { FadeReviewLog, formatReviewMessage, reviewFadeCall } from "./fadeReview.js";
-import { PURGE_ASK, WELCOME, parseCommand, purgeDone, type SubscriberStore } from "./subscribers.js";
+import { HELP, PURGE_ASK, WELCOME, broadcastText, formatBotRecord, parseCommand, purgeDone, type SubscriberStore } from "./subscribers.js";
 import { OWNER_COMMANDS, PositionBook } from "./positions.js";
 import { formatStreaks, streakHighlight, streakStats } from "../analysis/streaks.js";
 import { describeGap, fmtPrice, gapAgainst, type GapState } from "../analysis/imbalance.js";
@@ -567,26 +567,39 @@ export class FadeWatcher {
     for (const sub of this.subscribers.list()) if (sub.chatId !== this.inbox?.chatId) await this.sendToSubscriber(sub.chatId, text);
   }
 
-  /** /start, /stop, /purge, /help from any chat. Returns true if the message was a command. */
+  /** Bot commands from any chat. Returns true if the message was a command. */
   private async handleCommand(m: TgMessage, now: number): Promise<boolean> {
     const cmd = parseCommand(m.text);
     if (cmd === null || this.inbox === null) return false;
     const isOwner = m.chatId === this.inbox.chatId;
+    // In the owner chat, /record is the owner's own timed-play record (positions); /status is the bot's.
+    if (isOwner && cmd === "record" && !/^\s*\/(status|stats)\b/i.test(m.text)) return false;
     let text: string;
     if (cmd === "streak") {
       text = this.streakReport();
+    } else if (cmd === "record") {
+      text = this.botRecordReport(now);
+      if (!isOwner && this.subscribers?.has(m.chatId) === true) text += `\n\n${this.subscriberRecordLine(m.chatId, now)}`;
     } else if (isOwner) {
       text =
         cmd === "purge" || cmd === "purge-confirm"
           ? "This is the owner chat: it always gets every alert, and your record lives in the bot's main log, so /purge doesn't apply here."
           : cmd === "help"
             ? OWNER_COMMANDS
-            : "This is the owner chat — you already get every alert. Others can press Start on the bot to get them by direct message.";
+            : cmd === "subs"
+              ? this.subscriberCountReport(now)
+              : cmd === "broadcast"
+                ? await this.ownerBroadcast(broadcastText(m.text))
+                : "This is the owner chat — you already get every alert. Others can press Start on the bot to get them by direct message.";
+    } else if (cmd === "subs" || cmd === "broadcast") {
+      text = "That command is for the bot's owner. Send /help to see yours.";
     } else if (this.subscribers === null) {
       text = "Direct-message alerts aren't switched on for this bot yet. Nothing about you has been stored.";
-    } else if (cmd === "start" || cmd === "help") {
-      if (cmd === "start") this.subscribers.add(m.chatId, now);
-      text = WELCOME;
+    } else if (cmd === "start") {
+      const added = this.subscribers.add(m.chatId, now);
+      text = added ? WELCOME : `You're already subscribed. ${WELCOME.slice(WELCOME.indexOf("Each alert"))}`;
+    } else if (cmd === "help") {
+      text = this.subscribers.has(m.chatId) ? HELP : `${HELP}\n\nYou're not subscribed right now: send /start to get the alerts.`;
     } else if (cmd === "stop") {
       text = this.subscribers.remove(m.chatId)
         ? "🔕 Stopped. You won't get alerts any more; your record is kept. /start to come back, /purge to delete everything."
@@ -629,6 +642,42 @@ export class FadeWatcher {
       if (a.outcome !== undefined) this.subscribers.addOutcome(chatId, a.outcome);
       await this.sendToSubscriber(chatId, a.text, a.replyTo);
     }
+  }
+
+  /** The bot's own live record (never the owner's trades): settled calls against breakeven. */
+  botRecordReport(now: number): string {
+    const sent = this.journal?.readAll() ?? [];
+    const last = sent.reduce<number | null>((m, c) => (c.ts <= now && (m === null || c.ts > m) ? c.ts : m), null);
+    return formatBotRecord(this.settledResults(), last, now);
+  }
+
+  /** One subscriber's own tally, from their replies to the alerts sent to them. */
+  private subscriberRecordLine(chatId: string, now: number): string {
+    if (this.subscribers === null || this.journal === null) return "";
+    const keys = new Set(this.subscribers.messagesOf(chatId).values());
+    const mine = this.journal.readAll().filter((c) => keys.has(callKey(c)) && c.settleAt <= now);
+    if (mine.length === 0) return "Your record: no settled alerts sent to you yet. Reply won, lost or missed under an alert to keep score.";
+    const { answers, auto } = withAutoMissed(mine, latestOutcomes(this.subscribers.outcomesOf(chatId)), now);
+    return `${formatRecord(yourRecord(mine, answers, auto))} (alerts from the last 14 days)`;
+  }
+
+  /** Owner /subs: how many, never who. */
+  private subscriberCountReport(now: number): string {
+    if (this.subscribers === null) return "Direct-message alerts are off (no SUBSCRIBER_KEY), so there are no subscribers.";
+    const subs = this.subscribers.list().filter((s) => s.chatId !== this.inbox?.chatId);
+    const week = subs.filter((s) => now - s.joinedAt <= 7 * 86_400_000).length;
+    return `👥 ${subs.length} subscriber${subs.length === 1 ? "" : "s"} by direct message (you not counted), ${week} joined in the last 7 days.`;
+  }
+
+  /** Owner /broadcast <text>: to every subscriber, through the same lead-line filter as alerts. */
+  private async ownerBroadcast(body: string): Promise<string> {
+    if (body === "") return "Usage: /broadcast your message. It goes to every subscriber by direct message (not to you).";
+    if (this.subscribers === null) return "Direct-message alerts are off (no SUBSCRIBER_KEY), so there's no one to send to.";
+    const subs = this.subscribers.list().filter((s) => s.chatId !== this.inbox?.chatId);
+    let ok = 0;
+    for (const s of subs) if ((await this.sendToSubscriber(s.chatId, `📣 ${body}`)) !== undefined) ok++;
+    console.log(`[fadewatch] owner broadcast sent to ${ok} of ${subs.length} subscriber(s)`);
+    return `📣 Sent to ${ok} of ${subs.length} subscriber${subs.length === 1 ? "" : "s"}.`;
   }
 
   /** The /streak reply: streaks of the bot's own settled calls, price-scored. */

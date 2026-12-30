@@ -206,16 +206,19 @@ export const TIPS: readonly string[] = [
   "💡 Every alert gets a follow-up under it once the round settles, showing how it played out. If a bet starts going badly against you mid-round, you'll get a short warning too.",
   "💡 Alerts sent 09:00–10:30 New York time carry a caution: around the US open, moves tend to keep going, and these calls have won less often.",
   "💡 Size it small. Even the best setups here lose about 4 times in 10, and losing streaks of 4–5 happen. Only bet what you're fine losing.",
-  "💡 You're in control: /stop pauses alerts and keeps your record, /purge deletes everything I hold about you, /streak shows the bot's winning streaks, /help shows what's kept. That's the last tip; from here I'll only message you with alerts.",
+  "💡 You're in control: /stop pauses alerts and keeps your record, /purge deletes everything I hold about you, /record shows the bot's record and yours, /help shows every command. That's the last tip; from here I'll only message you with alerts.",
 ];
 
 /** A command sent to the bot, or null if the text isn't one. */
-export type BotCommand = "start" | "stop" | "purge" | "purge-confirm" | "help" | "streak";
+export type BotCommand =
+  | "start" | "stop" | "purge" | "purge-confirm" | "help" | "streak" | "record"
+  // Owner chat only.
+  | "subs" | "broadcast";
 
 export function parseCommand(text: string): BotCommand | null {
   const t = text.trim().toLowerCase();
   // "/start payload" from a deep link, and "/cmd@BotName" in some clients.
-  const m = /^\/([a-z_]+)(?:@\w+)?(?:\s+(.*))?$/.exec(t);
+  const m = /^\/([a-z_]+)(?:@\w+)?(?:\s+([\s\S]*))?$/.exec(t);
   if (m === null) return null;
   const [, cmd, arg] = m;
   if (cmd === "start") return "start";
@@ -224,19 +227,70 @@ export function parseCommand(text: string): BotCommand | null {
   if (cmd === "purge_confirm") return "purge-confirm";
   if (cmd === "help") return "help";
   if (cmd === "streak" || cmd === "streaks") return "streak";
+  if (cmd === "record" || cmd === "status" || cmd === "stats") return "record";
+  if (cmd === "subs" || cmd === "subscribers") return "subs";
+  if (cmd === "broadcast") return "broadcast";
   return null;
+}
+
+/** The text after /broadcast, as typed (case and line breaks kept); "" if none. */
+export function broadcastText(text: string): string {
+  const m = /^\s*\/broadcast(?:@\w+)?(?:\s+([\s\S]*))?$/i.exec(text);
+  return (m?.[1] ?? "").trim();
+}
+
+/** PRDT's payout on a win (stake × 1.85), so a call has to win 1 / 1.85 ≈ 54.1% to break even. */
+export const PRDT_PAYOUT = 1.85;
+export const BREAKEVEN = 1 / PRDT_PAYOUT;
+
+const ago = (ms: number): string => {
+  const min = Math.max(0, Math.round(ms / 60_000));
+  if (min < 60) return `${min} min ago`;
+  const h = Math.round(min / 60);
+  if (h < 48) return `${h} h ago`;
+  return `${Math.round(h / 24)} days ago`;
+};
+
+/**
+ * The bot's live record for /record: settled calls (oldest first, true = won),
+ * against breakeven, plus the current streak and when the last alert went out.
+ */
+export function formatBotRecord(results: readonly boolean[], lastAlertTs: number | null, now: number): string {
+  const lines = ["📊 The bot's live record"];
+  const be = `${(BREAKEVEN * 100).toFixed(1)}%`;
+  if (results.length === 0) {
+    lines.push(`No settled calls yet. A call needs to win ${be} of the time to break even at PRDT's ${PRDT_PAYOUT}x payout.`);
+  } else {
+    const won = results.filter((r) => r).length;
+    const rate = won / results.length;
+    const vs = rate >= BREAKEVEN ? "above" : "below";
+    lines.push(`${won} won of ${results.length} settled calls: ${(rate * 100).toFixed(1)}%, ${vs} the ${be} breakeven at PRDT's ${PRDT_PAYOUT}x payout.`);
+    let run = 1;
+    const last = results[results.length - 1]!;
+    for (let i = results.length - 2; i >= 0 && results[i] === last; i--) run++;
+    lines.push(`Current run: ${run} ${last ? "win" : "loss"}${run === 1 ? "" : last ? "s" : "es"} in a row.`);
+  }
+  if (lastAlertTs !== null) lines.push(`Last alert: ${ago(now - lastAlertTs)}.`);
+  return lines.join("\n");
 }
 
 export const WELCOME =
   "👋 You're subscribed to the Binary Peeper fade alerts.\n\n" +
-  "Each alert is a bet idea for a 30-minute BTC or ETH up/down round. The bot never trades for you, and nothing here is financial advice. " +
-  "Even the best setups here lose about 4 times in 10.\n\n" +
-  "Reply won, lost or missed to an alert to keep your own record.\n\n" +
-  "What I keep about you: your chat id, when you joined, which alerts I sent you and your won / lost / missed replies. No name, username or phone number.\n\n" +
+  "Each alert is a bet idea for a 30-minute BTC or ETH up/down round on PRDT. You place the bet yourself: the bot never trades for you, and nothing here is financial advice. " +
+  "Even the best setups lose about 4 times in 10, so size small.\n\n" +
+  "Reply won, lost or missed under an alert to keep your own record.\n\n" +
+  "/record — the bot's live record and yours\n" +
+  "/help — all commands and what I keep about you";
+
+export const HELP =
+  "📋 Commands\n\n" +
+  "/record — the bot's live win rate against breakeven, and your own won / lost / missed tally\n" +
   "/streak — the bot's current, best and average winning streaks\n" +
   "/stop — stop the alerts (your record is kept)\n" +
-  "/purge — delete everything I hold about you\n" +
-  "/help — this message";
+  "/start — start them again\n" +
+  "/purge — delete everything I hold about you\n\n" +
+  "Under an alert, reply won, lost or missed (✅ / ❌ work too), or undo to clear your answer. Every alert gets a follow-up when the round settles.\n\n" +
+  "What I keep about you: your chat id, when you joined, which alerts I sent you and your won / lost / missed replies. No name, username or phone number.";
 
 export const PURGE_ASK =
   "This deletes everything I hold about you: your subscription, the list of alerts I sent you and your won / lost / missed replies. It can't be undone.\n\n" +
