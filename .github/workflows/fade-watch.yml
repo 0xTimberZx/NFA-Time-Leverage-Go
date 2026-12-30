@@ -219,6 +219,7 @@ jobs:
           # Adds where losing calls settled since this date to each signal; "off" removes it.
           FADE_LOSS_FROM: ${{ vars.FADE_LOSS_FROM || '2026-11-20' }}
           FADE_NEAR_LOW: ${{ vars.FADE_NEAR_LOW }}
+          FADE_SKIP_TOP_RANGE: ${{ vars.FADE_SKIP_TOP_RANGE }}
           FADE_SKIP_WEAK_LEAD: ${{ vars.FADE_SKIP_WEAK_LEAD }}
         run: |
           if [ "${{ github.event.inputs.test }}" = "true" ]; then

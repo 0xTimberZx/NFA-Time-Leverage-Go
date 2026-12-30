@@ -139,12 +139,13 @@ describe("FadeWatcher", () => {
   });
 
   it("reads FADE_SKIP_WEAK_LEAD", () => {
-    expect(skipWeakLeadFrom(undefined)).toBeCloseTo(0.0167, 6);
+    expect(skipWeakLeadFrom(undefined)).toBe(0); // off by default since 2026-12-30
+    expect(skipWeakLeadFrom("on")).toBeCloseTo(0.0167, 6);
     expect(skipWeakLeadFrom("1.6")).toBeCloseTo(0.016, 6);
     expect(skipWeakLeadFrom("1.67%")).toBeCloseTo(0.0167, 6);
     expect(skipWeakLeadFrom("off")).toBe(0);
     expect(skipWeakLeadFrom("0")).toBe(0);
-    expect(skipWeakLeadFrom("banana")).toBeCloseTo(0.0167, 6);
+    expect(skipWeakLeadFrom("banana")).toBe(0);
   });
 
   it("skips a setup it found too late to be the tested trade", async () => {
@@ -672,6 +673,36 @@ describe("quiet mode and the top-of-range caution", () => {
     const low = watcher({ COREUSDT: lead, BTCUSDT: atLow }, { nearLow: await nl("tag"), quiet: true });
     await low.w.tick(at);
     expect(low.sent[0]!.reason).not.toContain("Top of the 24h range");
+  });
+
+  it("top-of-range skip: holds back a top-of-range call, logs it, still sends one near the low", async () => {
+    const { SKIPPED_TOP_RANGE } = await import("./fadeWatch.js");
+    const p = await paths();
+    const top = watcher({ COREUSDT: lead, BTCUSDT: atTop }, { ...p, nearLow: await nl("tag"), quiet: true, skipTopOfRange: true });
+    await top.w.tick(at);
+    expect(top.sent).toHaveLength(0);
+    expect(await lines(p.journalPath)).toHaveLength(0);
+    const held = await lines(p.shadowJournalPath);
+    expect(held.map((c) => c.rule)).toEqual([SKIPPED_TOP_RANGE]);
+    expect(held[0]!.band!.pos).toBeGreaterThanOrEqual(0.8);
+    const low = watcher({ COREUSDT: lead, BTCUSDT: atLow }, { nearLow: await nl("tag"), quiet: true, skipTopOfRange: true });
+    await low.w.tick(at);
+    expect(low.sent).toHaveLength(1);
+  });
+
+  it("top-of-range skip is on by default and FADE_SKIP_TOP_RANGE=off turns it off; weak-CORE skip is off by default", async () => {
+    const { fadeWatchConfigFromEnv } = await import("./fadeWatch.js");
+    const o = { lead: "COREUSDT", breakeven: 0.526 };
+    delete process.env["FADE_SKIP_TOP_RANGE"];
+    delete process.env["FADE_SKIP_WEAK_LEAD"];
+    expect(fadeWatchConfigFromEnv(o).skipTopOfRange).toBe(true);
+    expect(fadeWatchConfigFromEnv(o).skipWeakLead).toBe(0);
+    process.env["FADE_SKIP_TOP_RANGE"] = "off";
+    try {
+      expect(fadeWatchConfigFromEnv(o).skipTopOfRange).toBe(false);
+    } finally {
+      delete process.env["FADE_SKIP_TOP_RANGE"];
+    }
   });
 
   it("sends no 'bet losing' warning while quiet", async () => {
