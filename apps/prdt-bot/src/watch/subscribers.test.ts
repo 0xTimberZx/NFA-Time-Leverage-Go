@@ -62,10 +62,10 @@ describe("SubscriberStore", () => {
 
 describe("parseCommand", () => {
   it.each([
-    ["/start", "start"], ["/start _tgr_5sJHKpUyODk5", "start"], ["/START", "start"], ["/start@TPeeper_bot", "start"],
+    ["/start", "start"], ["/start _tgr_abc123", "start"], ["/START", "start"], ["/start@ExampleBot", "start"],
     ["/stop", "stop"], ["/unsubscribe", "stop"], ["/purge", "purge"], ["/delete", "purge"], ["/purge confirm", "purge-confirm"],
     ["/purge_confirm", "purge-confirm"], ["/help", "help"], ["won", null], ["/whatever", null], ["start", null],
-    ["/record", "record"], ["/status", "record"], ["/stats@TPeeper_bot", "record"], ["/subs", "subs"],
+    ["/record", "record"], ["/status", "record"], ["/stats@ExampleBot", "record"], ["/subs", "subs"],
     ["/broadcast", "broadcast"], ["/broadcast Hello\nall", "broadcast"], ["record", null],
   ])("%s → %s", (text, want) => expect(parseCommand(text)).toBe(want));
 });
@@ -249,7 +249,7 @@ describe("/streak", () => {
 describe("broadcastText", () => {
   it("keeps the owner's text as typed", () => {
     expect(broadcastText("/broadcast Heads up: NO alerts\ntonight")).toBe("Heads up: NO alerts\ntonight");
-    expect(broadcastText("/broadcast@TPeeper_bot  hi ")).toBe("hi");
+    expect(broadcastText("/broadcast@ExampleBot  hi ")).toBe("hi");
     expect(broadcastText("/broadcast")).toBe("");
   });
 });
