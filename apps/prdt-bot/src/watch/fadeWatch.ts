@@ -20,7 +20,7 @@ import { bandAt, DEFAULT_BAND_PARAMS, type BandParams } from "../analysis/band.j
 import { wilsonLower } from "../analysis/leadLag.js";
 import { vaBreakSignal } from "../analysis/vaBreakout.js";
 import { CLUSTER_LOOKBACK_BARS, clusterTag, type ClusterTag } from "../analysis/clusters.js";
-import { MFI5_LENGTHS, mfi, mfi5 } from "../analysis/mfi.js";
+import { MFI5_HIGH, MFI5_LENGTHS, MFI_BARS, mfi, mfi5 } from "../analysis/mfi.js";
 import type { OiTag } from "../analysis/oiTag.js";
 import type { Dir } from "../analysis/prdtJournal.js";
 import { FadeOutcomeLog, STARS_SUBSCRIPTION_PERIOD_SEC, callKey, formatRecord, handleReplies, latestOutcomes, withAutoMissed, yourRecord, TelegramError, type TelegramInbox, type TgMessage, type TgPayment, type TgPreCheckout } from "./fadeReplies.js";
@@ -247,6 +247,8 @@ export const SKIPPED_WEAK_LEAD = "weak-lead";
  * Logged and scored in the report, and they still hold the coin for the hold.
  */
 export const SKIPPED_TOP_RANGE = "top-of-range";
+/** Shadow-journal rule for calls not sent because the coin's 5m MFI(14) was 60+ (a dump on buying flow). */
+export const SKIPPED_HIGH_MFI = "high-mfi";
 /**
  * Weak-CORE skip (owner turned it on 2026-12-29, back off 2026-12-30; FADE_SKIP_WEAK_LEAD=on
  * or a percent turns it on again): calls whose lead fell less than this
@@ -405,6 +407,8 @@ export interface FadeWatchConfig {
   skipWeakLead?: number;
   /** Don't send calls at the top of the 24h range (needs the 24h band; logged to the shadow journal). */
   skipTopOfRange?: boolean;
+  /** Don't send calls whose coin's 5m MFI(14) at the signal bar is 60+ (logged to the shadow journal). */
+  skipHighMfi?: boolean;
   lead: string;
   targets: string[];
   interval: Interval;
@@ -1220,7 +1224,7 @@ export class FadeWatcher {
     const limit = this.cfg.params.windowBars + 4;
     const nearLow = this.cfg.nearLow !== undefined && this.cfg.nearLow.mode !== "off" ? this.cfg.nearLow : null;
     // The near-low check needs a full 24h of the target's bars.
-    const targetLimit = nearLow === null ? limit : Math.max(limit, nearLow.band.lookbackBars + 4);
+    const targetLimit = Math.max(nearLow === null ? limit : Math.max(limit, nearLow.band.lookbackBars + 4), this.cfg.skipHighMfi === true ? MFI_BARS + 6 : 0);
     const [lead, ...targets] = await Promise.all([
       this.fetch(this.cfg.lead, this.cfg.interval, limit),
       ...this.cfg.targets.map((s) => this.fetch(s, this.cfg.interval, targetLimit)),
@@ -1301,6 +1305,18 @@ export class FadeWatcher {
           ...(band === undefined ? {} : { band }),
         });
         console.log(`[fadewatch] ${symbol}: setup not sent — top of the 24h range (logged)`);
+        continue;
+      }
+      // 5m MFI(14) 60+: the coin dumped while money was still flowing in. Backtest (2 years, current
+      // rules): 48.6% won (n=276, halves 43.7/52.2); skipping them added ~$281 per $10 stake.
+      const mfiNow = this.cfg.skipHighMfi === true ? mfi(candles, sig.barClose + 1, MFI_BARS) : null;
+      if (mfiNow !== null && mfiNow >= MFI5_HIGH) {
+        this.shadowJournal?.append({
+          ts: now, symbol, lead: this.cfg.lead, bet: sig.bet, barClose: sig.barClose, lateSec, signalClose: sig.signalClose,
+          alertPrice, settleAt: now + holdMs, holdMin, leadPct: sig.leadPct, ownPct: sig.ownPct, rule: SKIPPED_HIGH_MFI,
+          ...(band === undefined ? {} : { band }), mfi5: { "14": Math.round(mfiNow * 10) / 10 },
+        });
+        console.log(`[fadewatch] ${symbol}: setup not sent — 5m MFI(14) ${mfiNow.toFixed(0)}, still buying flow (logged)`);
         continue;
       }
       const winMin = Math.round((this.cfg.params.windowBars * this.barMs) / 60_000);
@@ -1692,6 +1708,8 @@ export function fadeWatchConfigFromEnv(opts: { lead: string; breakeven: number }
     skipWeakLead: skipWeakLeadFrom(raw("FADE_SKIP_WEAK_LEAD")),
     // FADE_SKIP_TOP_RANGE=off sends top-of-range calls again (default: skipped). Needs FADE_NEAR_LOW not "off".
     skipTopOfRange: (raw("FADE_SKIP_TOP_RANGE") ?? "on").toLowerCase() !== "off",
+    // FADE_SKIP_HIGH_MFI=off sends calls with a 5m MFI(14) of 60+ again (default: skipped, 2027-01-01).
+    skipHighMfi: (raw("FADE_SKIP_HIGH_MFI") ?? "on").toLowerCase() !== "off",
     // FADE_QUIET=off restores long alerts, "bet losing" warnings, review
     // replies and stage-change messages.
     quiet: (raw("FADE_QUIET") ?? "on").toLowerCase() !== "off",

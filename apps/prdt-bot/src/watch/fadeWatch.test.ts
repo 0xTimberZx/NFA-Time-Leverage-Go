@@ -690,6 +690,40 @@ describe("quiet mode and the top-of-range caution", () => {
     expect(low.sent).toHaveLength(1);
   });
 
+  it("high-MFI skip: holds back a dump that came on buying flow (5m MFI(14) 60+), still sends a washed-out one", async () => {
+    const { SKIPPED_HIGH_MFI } = await import("./fadeWatch.js");
+    const p = await paths();
+    const lead22 = candles([...Array(20).fill(100), 100, 98]);
+    const bought = candles([...Array.from({ length: 18 }, (_, i) => 100 + i), 118, 119, 118.5, 118]); // rallied in, then dipped
+    const sold = candles([...Array.from({ length: 18 }, (_, i) => 140 - i), 122, 121, 120.5, 120]); // sold all the way
+    const t = 22 * BAR + 4000;
+    const hi = watcher({ COREUSDT: lead22, BTCUSDT: bought }, { ...p, quiet: true, skipHighMfi: true });
+    await hi.w.tick(t);
+    expect(hi.sent).toHaveLength(0);
+    const held = await lines(p.shadowJournalPath);
+    expect(held.map((c) => c.rule)).toEqual([SKIPPED_HIGH_MFI]);
+    expect(held[0]!.mfi5!["14"]).toBeGreaterThanOrEqual(60);
+    const lo = watcher({ COREUSDT: lead22, BTCUSDT: sold }, { quiet: true, skipHighMfi: true });
+    await lo.w.tick(t);
+    expect(lo.sent).toHaveLength(1);
+    const off = watcher({ COREUSDT: lead22, BTCUSDT: bought }, { quiet: true });
+    await off.w.tick(t);
+    expect(off.sent).toHaveLength(1);
+  });
+
+  it("high-MFI skip is on by default and FADE_SKIP_HIGH_MFI=off turns it off", async () => {
+    const { fadeWatchConfigFromEnv } = await import("./fadeWatch.js");
+    const o = { lead: "COREUSDT", breakeven: 0.526 };
+    delete process.env["FADE_SKIP_HIGH_MFI"];
+    expect(fadeWatchConfigFromEnv(o).skipHighMfi).toBe(true);
+    process.env["FADE_SKIP_HIGH_MFI"] = "off";
+    try {
+      expect(fadeWatchConfigFromEnv(o).skipHighMfi).toBe(false);
+    } finally {
+      delete process.env["FADE_SKIP_HIGH_MFI"];
+    }
+  });
+
   it("top-of-range skip is on by default and FADE_SKIP_TOP_RANGE=off turns it off; weak-CORE skip is off by default", async () => {
     const { fadeWatchConfigFromEnv } = await import("./fadeWatch.js");
     const o = { lead: "COREUSDT", breakeven: 0.526 };
