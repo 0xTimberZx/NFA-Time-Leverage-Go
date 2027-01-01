@@ -71,9 +71,11 @@ name: Fade watch
 #
 # State: the open-call latch, the alert journal and your replies live in apps/prdt-bot/data
 # and are carried between jobs by actions/cache (the folder as one path, so new
-# data files never reset it). The folder is also uploaded as an artifact on every
-# run; on a cache miss the next job rebuilds the history from those uploads. The
-# live record is printed at the end of each job.
+# data files never reset it). The folder is also backed up as an artifact on every
+# run, encrypted with SUBSCRIBER_KEY (the repo is public, and anyone signed in to
+# GitHub can download a public repo's artifacts); on a cache miss the next job
+# decrypts the latest backup and rebuilds the history from it. Without
+# SUBSCRIBER_KEY no backup is uploaded. The live record is printed at the end of each job.
 #
 # Secrets (same as the other watchers): TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID.
 # Optional SUBSCRIBER_KEY: turns on direct-message alerts for anyone who presses
@@ -142,13 +144,21 @@ jobs:
         working-directory: apps/prdt-bot
         env:
           GH_TOKEN: ${{ github.token }}
+          BACKUP_KEY: ${{ secrets.SUBSCRIBER_KEY }}
           RECOVER_RUNS: "45072147140 45090896236"
         run: |
           mkdir -p data recovered
           latest=""
           for id in $(gh run list -R "$GITHUB_REPOSITORY" --workflow fade-watch.yml --status completed --limit 15 --json databaseId -q '.[].databaseId'); do
+            # Encrypted backup first; the older plain "fade-journal" uploads until they expire.
+            if [ -n "$BACKUP_KEY" ] && gh run download "$id" -R "$GITHUB_REPOSITORY" -n fade-data-backup -D "enc/$id" 2>/dev/null; then
+              mkdir -p "recovered/$id"
+              if openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:BACKUP_KEY -in "enc/$id/fade-data.tgz.enc" | tar -xzf - -C "recovered/$id" --strip-components=1; then latest=$id; break; fi
+              echo "::warning::couldn't decrypt the backup from run $id"; rm -rf "recovered/$id"
+            fi
             if gh run download "$id" -R "$GITHUB_REPOSITORY" -n fade-journal -D "recovered/$id" 2>/dev/null; then latest=$id; break; fi
           done
+          rm -rf enc
           for id in $RECOVER_RUNS; do
             [ "$id" = "$latest" ] && continue
             gh run download "$id" -R "$GITHUB_REPOSITORY" -n fade-journal -D "recovered/$id" || echo "::warning::no journal artifact for run $id"
@@ -246,21 +256,26 @@ jobs:
         with:
           path: apps/prdt-bot/data
           key: fade-data-${{ github.run_id }}
-      - name: Upload journal
+      # The repo is public and anyone signed in to GitHub can download its artifacts,
+      # so the backup is one encrypted file (SUBSCRIBER_KEY). The owner's position
+      # files are left out entirely.
+      - name: Encrypt the backup
+        if: always()
+        env:
+          BACKUP_KEY: ${{ secrets.SUBSCRIBER_KEY }}
+        run: |
+          if [ -z "$BACKUP_KEY" ] || [ ! -d apps/prdt-bot/data ]; then echo "::warning::no SUBSCRIBER_KEY (or no data): no backup uploaded"; exit 0; fi
+          mkdir -p backup
+          tar -C apps/prdt-bot -czf - --exclude=data/positions.json --exclude=data/position-gauges.jsonl --exclude=data/positions-mode.json --exclude=data/position-results.jsonl data \
+            | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_KEY -out backup/fade-data.tgz.enc
+      - name: Upload the encrypted backup
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: fade-journal
-          # Uploads on a public repo can be downloaded by anyone: leave out the owner's positions.
-          path: |
-            apps/prdt-bot/data
-            !apps/prdt-bot/data/positions.json
-            !apps/prdt-bot/data/position-gauges.jsonl
-            !apps/prdt-bot/data/positions-mode.json
-            !apps/prdt-bot/data/position-results.jsonl
+          name: fade-data-backup
+          path: backup/fade-data.tgz.enc
           if-no-files-found: ignore
-          # A fresh copy every job: keep a few days, not the 90-day default
-          # (private repos count artifacts against a 500 MB / 1 GB allowance).
+          # A fresh copy every job: keep a few days, not the 90-day default.
           retention-days: 5
       # Last step on purpose: the successor queues behind this job and starts
       # seconds after it exits. Skipped for test/report runs and when cancelled.
