@@ -20,6 +20,7 @@ import { bandAt, DEFAULT_BAND_PARAMS, type BandParams } from "../analysis/band.j
 import { wilsonLower } from "../analysis/leadLag.js";
 import { vaBreakSignal } from "../analysis/vaBreakout.js";
 import { CLUSTER_LOOKBACK_BARS, clusterTag, type ClusterTag } from "../analysis/clusters.js";
+import { MFI5_LENGTHS, mfi, mfi5 } from "../analysis/mfi.js";
 import type { OiTag } from "../analysis/oiTag.js";
 import type { Dir } from "../analysis/prdtJournal.js";
 import { FadeOutcomeLog, STARS_SUBSCRIPTION_PERIOD_SEC, callKey, formatRecord, handleReplies, latestOutcomes, withAutoMissed, yourRecord, TelegramError, type TelegramInbox, type TgMessage, type TgPayment, type TgPreCheckout } from "./fadeReplies.js";
@@ -98,6 +99,10 @@ export interface FadeCall {
   band?: BandReading | null;
   /** Silent: top 3-day volume clusters vs the alert price (null = no data; absent = older call). */
   cluster?: ClusterTag | null;
+  /** Silent: 15m MFI(14) on the call's coin at the signal bar (null = no data; absent = older call). */
+  mfi15?: number | null;
+  /** Silent: 5m MFI at lengths 14/20/30/37/60, signal bar included (null = no data). */
+  mfi5?: Record<string, number | null> | null;
   /** Silent: OI change over the last closed hour, OKX and Gate (null = fetch failed; absent = older call). */
   oi?: OiTag | null;
 }
@@ -1356,9 +1361,12 @@ export class FadeWatcher {
       const receipts = await this.dispatcher.dispatch(alert);
       const telegramMessageId = receipts["telegram"]?.messageId;
       const confirmPct = confirm === null ? null : confirmMove(await confirmCandles, sig.barClose, this.cfg.params.windowBars, this.barMs);
-      // Silent cluster tag: fetched after the alert is out, never shown, never delays it.
-      const cluster = await this.fetch(symbol, "15m", CLUSTER_LOOKBACK_BARS + 4)
-        .then((bars) => clusterTag(bars, alertPrice, sig.barClose + 1))
+      // Silent cluster and 15m MFI tags: one fetch after the alert is out, never shown, never delays it.
+      const bars15 = await this.fetch(symbol, "15m", CLUSTER_LOOKBACK_BARS + 4).catch(() => null);
+      const cluster = bars15 === null ? null : clusterTag(bars15, alertPrice, sig.barClose + 1);
+      const mfi15 = bars15 === null ? null : mfi(bars15, sig.barClose + 1);
+      const mfi5v = await this.fetch(symbol, "5m", Math.max(...MFI5_LENGTHS) + 6)
+        .then((b) => mfi5(b, sig.barClose + 1))
         .catch(() => null);
       // Silent "OI falling" tag, same rules: after the alert, never shown.
       const oi = this.oiFetch === null ? undefined : await this.oiFetch(symbol, sig.barClose + 1).catch(() => null);
@@ -1380,6 +1388,8 @@ export class FadeWatcher {
         ...(confirm === null ? {} : { confirm: { symbol: confirm.symbol, pct: confirmPct } }),
         ...(band === undefined ? {} : { band }),
         cluster,
+        mfi15: mfi15 === null ? null : Math.round(mfi15 * 10) / 10,
+        mfi5: mfi5v,
         ...(oi === undefined ? {} : { oi }),
       });
       // Subscribers aren't told what the lead is: drop it from the "why".

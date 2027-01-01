@@ -38,6 +38,7 @@ import {
 import { analyzeLeadLag, formatLeadLag, wilsonLower, DEFAULT_LEADLAG_PARAMS, type LeadLagParams } from "./analysis/leadLag.js";
 import { analyzeFade, formatFade, DEFAULT_FADE_PARAMS, type FadeParams, type FadeSide } from "./analysis/fade.js";
 import { CLUSTER_NEAR, clusterGroup } from "./analysis/clusters.js";
+import { MFI5_HIGH, MFI5_LENGTHS, MFI_OVERSOLD, mfiGroup } from "./analysis/mfi.js";
 import { OI_FALL_PCT, oiGroup, oiTag } from "./analysis/oiTag.js";
 import { CAKE_BACKTEST, CAKE_START_EPOCH, appendCache, cakeFadeBets, fetchRounds, mightSignal, readCache, rpcPost, type CakeRound } from "./analysis/cakeFade.js";
 import { FadeWatcher, FadeJournal, NEAR_LOW_FILTER, SKIPPED_NOT_NEAR_LOW, SKIPPED_TOP_RANGE, SKIPPED_WEAK_LEAD, TOP_OF_RANGE, confirmJoined, fadeWatchConfigFromEnv, inNyOpenWindow, isNearLowCall, isTopOfRange, scoreFadeCalls, type FadeCall } from "./watch/fadeWatch.js";
@@ -1000,6 +1001,40 @@ async function cmdFadeWatch(flags: Map<string, string>): Promise<void> {
       if (at.n < 50) console.log(`  Judge it at 50+ settled calls at a cluster (${at.n} so far); until then it's too few to tell from luck.`);
       else if (wilsonLower(at.w, at.n) > breakeven && at.w / at.n > clear.w / Math.max(1, clear.n)) console.log("  Holding up: calls at a cluster beat the rest with a floor above breakeven.");
       else console.log("  Not proven: calls at a cluster don't clearly beat the rest.");
+    }
+    {
+      // Silent 15m MFI tag: recorded on each alert, never shown in it.
+      const settled = calls.filter((c) => score.byCall[callKey(c)] !== undefined);
+      const won = (g: readonly typeof settled[number][]) => ({ n: g.length, w: g.filter((c) => score.byCall[callKey(c)]).length });
+      const group = (k: "oversold" | "low" | "rest" | null) => won(settled.filter((c) => mfiGroup(c.mfi15) === k));
+      const line = (label: string, g: { n: number; w: number }) =>
+        `  ${label.padEnd(34)} n=${String(g.n).padStart(4)}  ${g.n > 0 ? `win ${p(g.w / g.n)} (95% floor ${p(wilsonLower(g.w, g.n))})` : "—"}`;
+      const over = group("oversold"), low = group("low"), rest = group("rest"), none = group(null);
+      console.log(`\n15-min money flow index (MFI 14) on the call's coin — recorded on each alert, never shown in it`);
+      console.log(line(`oversold (under ${MFI_OVERSOLD})`, over) + "  · backtest 59.1%");
+      console.log(line(`${MFI_OVERSOLD}–40`, low));
+      console.log(line("40 and up", rest) + "  · backtest, all calls 56.5%");
+      // Is it just the 24h-low tag again? Split the oversold calls by it.
+      const ov = settled.filter((c) => mfiGroup(c.mfi15) === "oversold");
+      const ovLow = won(ov.filter((c) => isNearLowCall(c) === true)), ovNot = won(ov.filter((c) => isNearLowCall(c) === false));
+      if (ovLow.n + ovNot.n > 0) console.log(`  oversold and near the 24h low: n=${ovLow.n}${ovLow.n ? ` win ${p(ovLow.w / ovLow.n)}` : ""} · oversold, not near it: n=${ovNot.n}${ovNot.n ? ` win ${p(ovNot.w / ovNot.n)}` : ""}`);
+      if (none.n > 0) console.log(`  ${none.n} settled call(s) with no MFI reading (alerted before the tag, or no data)`);
+      if (over.n < 150) console.log(`  Judge it at 150 settled oversold calls (${over.n} so far); until then it's too few to tell from luck.`);
+      else if (wilsonLower(over.w, over.n) > breakeven && over.w / over.n > rest.w / Math.max(1, rest.n)) console.log("  Holding up: oversold calls beat the rest with a floor above breakeven.");
+      else console.log("  Not proven: oversold calls don't clearly beat the rest.");
+      // 5m MFI at several lengths (leads from the 5m follow-up backtest).
+      const has5 = settled.filter((c) => c.mfi5 != null && MFI5_LENGTHS.every((n) => c.mfi5![String(n)] != null));
+      if (has5.length > 0) {
+        const hi = won(has5.filter((c) => c.mfi5!["14"]! >= MFI5_HIGH));
+        const all30 = won(has5.filter((c) => MFI5_LENGTHS.every((n) => c.mfi5![String(n)]! < 30)));
+        const others = won(has5.filter((c) => c.mfi5!["14"]! < MFI5_HIGH && !MFI5_LENGTHS.every((n) => c.mfi5![String(n)]! < 30)));
+        console.log(line(`5m MFI(14) ${MFI5_HIGH}+ (dump on buying flow)`, hi) + "  · backtest 48.3%");
+        console.log(line("5m MFI under 30 at all 5 lengths", all30) + "  · backtest 59.7%");
+        console.log(line("5m: neither", others));
+        if (hi.n < 100) console.log(`  Judge the 5m MFI(14) ${MFI5_HIGH}+ split at 100 settled calls (${hi.n} so far): a skip candidate if it stays under breakeven.`);
+        else if (wilsonLower(hi.w, hi.n) < breakeven && hi.w / hi.n < breakeven) console.log(`  Holding up: 5m MFI(14) ${MFI5_HIGH}+ calls are below breakeven — a skip candidate.`);
+        else console.log(`  Not holding up: 5m MFI(14) ${MFI5_HIGH}+ calls aren't clearly below breakeven.`);
+      }
     }
     {
       // Silent "OI falling" tag: recorded on each alert, never shown in it.
