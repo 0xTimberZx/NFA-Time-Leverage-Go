@@ -41,7 +41,7 @@ import { CLUSTER_NEAR, clusterGroup } from "./analysis/clusters.js";
 import { MFI5_HIGH, MFI5_LENGTHS, MFI_OVERSOLD, mfiGroup } from "./analysis/mfi.js";
 import { OI_FALL_PCT, oiGroup, oiTag } from "./analysis/oiTag.js";
 import { CAKE_BACKTEST, CAKE_START_EPOCH, appendCache, cakeFadeBets, fetchRounds, mightSignal, readCache, rpcPost, type CakeRound } from "./analysis/cakeFade.js";
-import { FadeWatcher, FadeJournal, NEAR_LOW_FILTER, SKIPPED_NOT_NEAR_LOW, SKIPPED_TOP_RANGE, SKIPPED_WEAK_LEAD, TOP_OF_RANGE, confirmJoined, fadeWatchConfigFromEnv, inNyOpenWindow, isNearLowCall, isTopOfRange, scoreFadeCalls, type FadeCall } from "./watch/fadeWatch.js";
+import { FadeWatcher, FadeJournal, NEAR_LOW_FILTER, SKIPPED_NOT_NEAR_LOW, SKIPPED_HIGH_MFI, SKIPPED_TOP_RANGE, SKIPPED_WEAK_LEAD, TOP_OF_RANGE, confirmJoined, fadeWatchConfigFromEnv, inNyOpenWindow, isNearLowCall, isTopOfRange, scoreFadeCalls, type FadeCall } from "./watch/fadeWatch.js";
 import { AaveHealthMonitor, aaveConfigFrom } from "./watch/aaveHealthRun.js";
 import { FadeOutcomeLog, TelegramInbox, callKey, formatRecord, latestOutcomes, withAutoMissed, yourRecord } from "./watch/fadeReplies.js";
 import { SubscriberStore } from "./watch/subscribers.js";
@@ -1005,6 +1005,14 @@ async function cmdFadeWatch(flags: Map<string, string>): Promise<void> {
     {
       // Silent 15m MFI tag: recorded on each alert, never shown in it.
       const settled = calls.filter((c) => score.byCall[callKey(c)] !== undefined);
+      // Calls not sent for a 5m MFI(14) of 60+ (since 2027-01-01), scored from the shadow journal.
+      if (watchCfg.skipHighMfi === true) {
+        const heldMfi = new FadeJournal(watchCfg.shadowJournalPath ?? "./data/fade-shadow.jsonl").readAll().filter((c) => c.rule === SKIPPED_HIGH_MFI);
+        const hs = await scoreFadeCalls(heldMfi, Date.now(), priceAtSettle);
+        const hn = heldMfi.filter((c) => hs.byCall[callKey(c)] !== undefined), hw = hn.filter((c) => hs.byCall[callKey(c)]).length;
+        console.log(`\n5m MFI(14) ${MFI5_HIGH}+ skip · ON — those calls are not sent (logged and scored here; backtest 48.6%)`);
+        console.log(`  skipped since 2027-01-01: n=${hn.length}${hn.length ? ` · would have won ${p(hw / hn.length)} (95% floor ${p(wilsonLower(hw, hn.length))})` : ""} · the skip is costing money if this reaches 54.1%+ on 30+`);
+      }
       const won = (g: readonly typeof settled[number][]) => ({ n: g.length, w: g.filter((c) => score.byCall[callKey(c)]).length });
       const group = (k: "oversold" | "low" | "rest" | null) => won(settled.filter((c) => mfiGroup(c.mfi15) === k));
       const line = (label: string, g: { n: number; w: number }) =>
