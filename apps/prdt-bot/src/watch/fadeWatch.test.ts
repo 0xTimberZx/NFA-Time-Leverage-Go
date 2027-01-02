@@ -916,3 +916,14 @@ describe("subscribers never see the lead", () => {
     }
   });
 });
+
+describe("dropShape (silent tag)", () => {
+  const bar = (i: number, close: number) => ({ openTime: i * 300_000, closeTime: (i + 1) * 300_000 - 1, open: close, high: close, low: close, close, volume: 1 });
+  it("measures the share of the window's drop that came in the last bar", async () => {
+    const { dropShape } = await import("./fadeWatch.js");
+    const c = [100, 100, 100, 100, 100, 99, 96].map((x, i) => bar(i, x)); // 4 drop, 3 of it in the last bar
+    expect(dropShape(c, c[6]!.closeTime, 6, 300_000, "UP")).toBe(0.75);
+    expect(dropShape(c, c[6]!.closeTime, 6, 300_000, "DOWN")).toBeNull(); // no rally to fade
+    expect(dropShape(c, c[6]!.closeTime, 9, 300_000, "UP")).toBeNull(); // bars missing
+  });
+});

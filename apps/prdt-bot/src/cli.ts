@@ -41,7 +41,7 @@ import { CLUSTER_NEAR, clusterGroup } from "./analysis/clusters.js";
 import { MFI5_HIGH, MFI5_LENGTHS, MFI_OVERSOLD, mfiGroup } from "./analysis/mfi.js";
 import { OI_FALL_PCT, oiGroup, oiTag } from "./analysis/oiTag.js";
 import { CAKE_BACKTEST, CAKE_START_EPOCH, appendCache, cakeFadeBets, fetchRounds, mightSignal, readCache, rpcPost, type CakeRound } from "./analysis/cakeFade.js";
-import { FadeWatcher, FadeJournal, NEAR_LOW_FILTER, SKIPPED_NOT_NEAR_LOW, SKIPPED_HIGH_MFI, SKIPPED_TOP_RANGE, SKIPPED_WEAK_LEAD, TOP_OF_RANGE, confirmJoined, fadeWatchConfigFromEnv, inNyOpenWindow, isNearLowCall, isTopOfRange, scoreFadeCalls, type FadeCall } from "./watch/fadeWatch.js";
+import { FadeWatcher, FadeJournal, NEAR_LOW_FILTER, SKIPPED_NOT_NEAR_LOW, SKIPPED_HIGH_MFI, SKIPPED_TOP_RANGE, SKIPPED_WEAK_LEAD, TOP_OF_RANGE, confirmJoined, fadeWatchConfigFromEnv, inNyOpenWindow, isNearLowCall, isTopOfRange, scoreFadeCalls, SPIKE_SHARE, STALLED_SHARE, type FadeCall } from "./watch/fadeWatch.js";
 import { AaveHealthMonitor, aaveConfigFrom } from "./watch/aaveHealthRun.js";
 import { FadeOutcomeLog, TelegramInbox, callKey, formatRecord, latestOutcomes, withAutoMissed, yourRecord } from "./watch/fadeReplies.js";
 import { SubscriberStore } from "./watch/subscribers.js";
@@ -1045,6 +1045,47 @@ async function cmdFadeWatch(flags: Map<string, string>): Promise<void> {
         else if (wilsonLower(hi.w, hi.n) < breakeven && hi.w / hi.n < breakeven) console.log(`  Holding up: 5m MFI(14) ${MFI5_HIGH}+ calls are below breakeven — a skip candidate.`);
         else console.log(`  Not holding up: 5m MFI(14) ${MFI5_HIGH}+ calls aren't clearly below breakeven.`);
       }
+    }
+    {
+      // Silent drop-shape tag: was the 30-min drop a last-5-min spike or had it stalled?
+      const settled = calls.filter((c) => score.byCall[callKey(c)] !== undefined);
+      const won = (g: readonly typeof settled[number][]) => ({ n: g.length, w: g.filter((c) => score.byCall[callKey(c)]).length });
+      const line = (label: string, g: { n: number; w: number }, bt: string) =>
+        `  ${label.padEnd(38)} n=${String(g.n).padStart(4)}  ${g.n > 0 ? `win ${p(g.w / g.n)} (95% floor ${p(wilsonLower(g.w, g.n))})` : "—"}  · backtest ${bt}`;
+      const shaped = settled.filter((c) => typeof c.shape === "number");
+      const spike = won(shaped.filter((c) => c.shape! > SPIKE_SHARE)), stalled = won(shaped.filter((c) => c.shape! < STALLED_SHARE));
+      const mid = won(shaped.filter((c) => c.shape! >= STALLED_SHARE && c.shape! <= SPIKE_SHARE));
+      console.log("\nDrop shape (share of the 30-min drop in the last 5 min) — recorded on each alert, never shown in it");
+      console.log(line(`spike (over ${SPIKE_SHARE * 100}% in the last 5 min)`, spike, "53.8%"));
+      console.log(line("spread out", mid, "56.7%"));
+      console.log(line(`stalled (under ${STALLED_SHARE * 100}% in the last 5 min)`, stalled, "57.9%"));
+      if (settled.length > shaped.length) console.log(`  ${settled.length - shaped.length} settled call(s) with no shape reading (alerted before the tag)`);
+      if (spike.n < 100) console.log(`  Judge it at 100 settled spike calls (${spike.n} so far): a skip candidate only if spikes stay under breakeven.`);
+      else if (wilsonLower(spike.w, spike.n) < breakeven && spike.w / spike.n < stalled.w / Math.max(stalled.n, 1)) console.log("  Spikes are trailing: a possible skip, check both halves first.");
+      else console.log("  Not proven: spikes don't clearly lose.");
+    }
+    {
+      // Follow-through shadow: after a call WINS, a second bet the same way from the settle price for
+      // the same hold. Computed from the price record, so it covers every past call too. Never sent.
+      const now = Date.now();
+      const wins = calls.filter((c) => score.byCall[callKey(c)] === true && c.rule === undefined);
+      const second: FadeCall[] = [];
+      for (const c of wins) {
+        const entry = await priceAtSettle(c.symbol, c.settleAt);
+        if (entry === null) continue;
+        second.push({ ...c, ts: c.settleAt, alertPrice: entry, settleAt: c.settleAt + (c.settleAt - c.ts), barClose: c.barClose + 1 });
+      }
+      const fs = await scoreFadeCalls(second, now, priceAtSettle);
+      const n = fs.settled, w = fs.wins;
+      console.log("\nShadow · follow-through (after a call wins, the same bet again for the next 30 min) — scored, never sent");
+      console.log(`  ${n} second bets settled${fs.pending ? ` · ${fs.pending} pending` : ""}${n ? ` · win ${p(w / n)} (95% floor ${p(wilsonLower(w, n))}) vs 54.1% PRDT breakeven` : ""} · backtest 56.6% (both halves 55–58%)`);
+      for (const sym of Object.keys(fs.bySymbol).sort()) {
+        const s = fs.bySymbol[sym]!;
+        console.log(`  ${sym.padEnd(10)} n=${s.n}  win ${p(s.wins / s.n)}`);
+      }
+      if (n < 300) console.log(`  Judge it at 300 settled second bets (${n} so far); until then it's too few to tell from luck.`);
+      else if (wilsonLower(w, n) > 0.541) console.log("  Holding up: the floor is above PRDT's breakeven.");
+      else console.log("  Not proven yet: the floor is still below breakeven.");
     }
     {
       // Silent Deribit options-gamma tag (BTC/ETH): recorded on each alert, never shown in it.
