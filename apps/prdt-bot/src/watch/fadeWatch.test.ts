@@ -927,3 +927,12 @@ describe("dropShape (silent tag)", () => {
     expect(dropShape(c, c[6]!.closeTime, 9, 300_000, "UP")).toBeNull(); // bars missing
   });
 });
+
+describe("hourlyVolTrend (silent tag)", () => {
+  it("compares the hour before the window with the hour before that", async () => {
+    const { hourlyVolTrend } = await import("./fadeWatch.js");
+    const c = Array.from({ length: 36 }, (_, i) => ({ openTime: i * 300_000, closeTime: (i + 1) * 300_000 - 1, open: 1, high: 1, low: 1, close: 1, volume: i < 12 ? 10 : i < 24 ? 15 : 99 }));
+    expect(hourlyVolTrend(c, c[35]!.closeTime, 12, 300_000)).toBe(1.5);
+    expect(hourlyVolTrend(c.slice(5), c[35]!.closeTime, 12, 300_000)).toBeNull();
+  });
+});

@@ -41,7 +41,7 @@ import { CLUSTER_NEAR, clusterGroup } from "./analysis/clusters.js";
 import { MFI5_HIGH, MFI5_LENGTHS, MFI_OVERSOLD, mfiGroup } from "./analysis/mfi.js";
 import { OI_FALL_PCT, oiGroup, oiTag } from "./analysis/oiTag.js";
 import { CAKE_BACKTEST, CAKE_START_EPOCH, appendCache, cakeFadeBets, fetchRounds, mightSignal, readCache, rpcPost, type CakeRound } from "./analysis/cakeFade.js";
-import { FadeWatcher, FadeJournal, NEAR_LOW_FILTER, SKIPPED_NOT_NEAR_LOW, SKIPPED_HIGH_MFI, SKIPPED_TOP_RANGE, SKIPPED_WEAK_LEAD, TOP_OF_RANGE, confirmJoined, fadeWatchConfigFromEnv, inNyOpenWindow, isNearLowCall, isTopOfRange, scoreFadeCalls, SPIKE_SHARE, STALLED_SHARE, type FadeCall } from "./watch/fadeWatch.js";
+import { FadeWatcher, FadeJournal, NEAR_LOW_FILTER, SKIPPED_NOT_NEAR_LOW, SKIPPED_HIGH_MFI, SKIPPED_TOP_RANGE, SKIPPED_WEAK_LEAD, TOP_OF_RANGE, confirmJoined, fadeWatchConfigFromEnv, inNyOpenWindow, isNearLowCall, isTopOfRange, scoreFadeCalls, SPIKE_SHARE, STALLED_SHARE, VOL_FALLING, VOL_RISING, type FadeCall } from "./watch/fadeWatch.js";
 import { AaveHealthMonitor, aaveConfigFrom } from "./watch/aaveHealthRun.js";
 import { FadeOutcomeLog, TelegramInbox, callKey, formatRecord, latestOutcomes, withAutoMissed, yourRecord } from "./watch/fadeReplies.js";
 import { SubscriberStore } from "./watch/subscribers.js";
@@ -1066,6 +1066,24 @@ async function cmdFadeWatch(flags: Map<string, string>): Promise<void> {
       }
       const onHour = settled.filter((c) => settleMin(c) === 0).length;
       console.log(`  Judge it at 100 settled on-the-hour calls (${onHour} so far); the backtest lean (p≈0.12 across all slots) is not proven.`);
+    }
+    {
+      // Silent hourly-volume tag: the hour before the dump vs the hour before that.
+      const settled = calls.filter((c) => score.byCall[callKey(c)] !== undefined);
+      const tagged = settled.filter((c) => typeof c.volTrend === "number");
+      const won = (g: readonly FadeCall[]) => ({ n: g.length, w: g.filter((c) => score.byCall[callKey(c)]).length });
+      const line = (label: string, g: { n: number; w: number }, bt: string) =>
+        `  ${label.padEnd(40)} n=${String(g.n).padStart(4)}  ${g.n > 0 ? `win ${p(g.w / g.n)} (95% floor ${p(wilsonLower(g.w, g.n))})` : "—"}  · backtest ${bt}`;
+      const rising = (c: FadeCall) => c.volTrend! > VOL_RISING, falling = (c: FadeCall) => c.volTrend! < VOL_FALLING;
+      console.log("\nHourly volume (hour before the dump vs the hour before that) — recorded on each alert, never shown in it");
+      console.log(line(`rising (over +${Math.round((VOL_RISING - 1) * 100)}%)`, won(tagged.filter(rising)), "59.2%"));
+      console.log(line("about the same", won(tagged.filter((c) => !rising(c) && !falling(c))), "56.0%"));
+      console.log(line(`falling (under −${Math.round((1 - VOL_FALLING) * 100)}%)`, won(tagged.filter(falling)), "53.8%"));
+      // The executor's matching record: BTC, CORE ≥ 1.67%, with rising hourly volume.
+      const exRising = won(tagged.filter((c) => c.symbol === "BTCUSDT" && Math.abs(c.leadPct) >= 0.0167 && rising(c)));
+      console.log(line("executor rules (BTC, CORE ≥1.67%) + rising", exRising, "63.9%"));
+      if (settled.length > tagged.length) console.log(`  ${settled.length - tagged.length} settled call(s) with no volume reading (alerted before the tag)`);
+      console.log(`  Judge it at 100 settled executor-rule rising calls (${exRising.n} so far); a possible 4th executor skip if it holds.`);
     }
     {
       // Silent drop-shape tag: was the 30-min drop a last-5-min spike or had it stalled?

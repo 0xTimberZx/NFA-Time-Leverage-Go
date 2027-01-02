@@ -106,6 +106,8 @@ export interface FadeCall {
   mfi5?: Record<string, number | null> | null;
   /** Silent: share of the window's drop that came in the last bar (see dropShape; absent = older call). */
   shape?: number | null;
+  /** Silent: hourly volume before the dump vs the hour before that (see hourlyVolTrend; absent = older call). */
+  volTrend?: number | null;
   /** Silent: Deribit dealer gamma for BTC/ETH when the call fired (null = no data; absent = older call or other coin). */
   gamma?: GammaTag | null;
   /** Silent: OI change over the last closed hour, OKX and Gate (null = fetch failed; absent = older call). */
@@ -152,6 +154,31 @@ export function dropShape(candles: readonly Candle[], barClose: number, windowBa
   const total = sign * (start - end);
   if (!(total > 0)) return null;
   return Math.round(((sign * (prev - end)) / total) * 1000) / 1000;
+}
+
+/**
+ * Silent hourly-volume tag: volume of the hour before the dump window over the hour before that
+ * (e.g. 1.4 = 40% more). Null if bars are missing or the earlier hour had no volume.
+ * Backtest: rising (> 1.25) won 59.2%, falling (< 0.8) 53.8%; executor rules + rising 63.9%.
+ */
+export const VOL_RISING = 1.25;
+export const VOL_FALLING = 0.8;
+export const VOL_TREND_BARS = 36;
+export function hourlyVolTrend(candles: readonly Candle[], barClose: number, windowBars: number, barMs: number): number | null {
+  const perHour = Math.round(3_600_000 / barMs);
+  const byClose = new Map(candles.map((c) => [c.closeTime, c]));
+  const sum = (endClose: number): number | null => {
+    let v = 0;
+    for (let i = 0; i < perHour; i++) {
+      const c = byClose.get(endClose - i * barMs);
+      if (c === undefined) return null;
+      v += c.volume;
+    }
+    return v;
+  };
+  const recent = sum(barClose - windowBars * barMs), before = sum(barClose - (windowBars + perHour) * barMs);
+  if (recent === null || before === null || !(before > 0)) return null;
+  return Math.round((recent / before) * 1000) / 1000;
 }
 
 export function confirmMove(candles: readonly Candle[] | null, barClose: number, windowBars: number, barMs: number): number | null {
@@ -1249,7 +1276,7 @@ export class FadeWatcher {
     const limit = this.cfg.params.windowBars + 4;
     const nearLow = this.cfg.nearLow !== undefined && this.cfg.nearLow.mode !== "off" ? this.cfg.nearLow : null;
     // The near-low check needs a full 24h of the target's bars.
-    const targetLimit = Math.max(nearLow === null ? limit : Math.max(limit, nearLow.band.lookbackBars + 4), this.cfg.skipHighMfi === true ? MFI_BARS + 6 : 0);
+    const targetLimit = Math.max(nearLow === null ? limit : Math.max(limit, nearLow.band.lookbackBars + 4), this.cfg.skipHighMfi === true ? MFI_BARS + 6 : 0, VOL_TREND_BARS);
     const [lead, ...targets] = await Promise.all([
       this.fetch(this.cfg.lead, this.cfg.interval, limit),
       ...this.cfg.targets.map((s) => this.fetch(s, this.cfg.interval, targetLimit)),
@@ -1432,6 +1459,7 @@ export class FadeWatcher {
         cluster,
         mfi15: mfi15 === null ? null : Math.round(mfi15 * 10) / 10,
         mfi5: mfi5v,
+        volTrend: hourlyVolTrend(candles, sig.barClose, this.cfg.params.windowBars, this.barMs),
         shape: dropShape(candles, sig.barClose, this.cfg.params.windowBars, this.barMs, sig.bet),
         ...(oi === undefined ? {} : { oi }),
         ...(gamma === undefined ? {} : { gamma }),
