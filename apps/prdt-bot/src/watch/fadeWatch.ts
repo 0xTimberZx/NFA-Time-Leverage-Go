@@ -20,6 +20,7 @@ import { bandAt, DEFAULT_BAND_PARAMS, type BandParams } from "../analysis/band.j
 import { wilsonLower } from "../analysis/leadLag.js";
 import { vaBreakSignal } from "../analysis/vaBreakout.js";
 import { CLUSTER_LOOKBACK_BARS, clusterTag, type ClusterTag } from "../analysis/clusters.js";
+import type { GammaTag } from "../feed/deribitGamma.js";
 import { MFI5_HIGH, MFI5_LENGTHS, MFI_BARS, mfi, mfi5 } from "../analysis/mfi.js";
 import type { OiTag } from "../analysis/oiTag.js";
 import type { Dir } from "../analysis/prdtJournal.js";
@@ -103,6 +104,8 @@ export interface FadeCall {
   mfi15?: number | null;
   /** Silent: 5m MFI at lengths 14/20/30/37/60, signal bar included (null = no data). */
   mfi5?: Record<string, number | null> | null;
+  /** Silent: Deribit dealer gamma for BTC/ETH when the call fired (null = no data; absent = older call or other coin). */
+  gamma?: GammaTag | null;
   /** Silent: OI change over the last closed hour, OKX and Gate (null = fetch failed; absent = older call). */
   oi?: OiTag | null;
 }
@@ -508,6 +511,8 @@ export class FadeWatcher {
   private readonly purgeAsked = new Map<string, number>();
   /** Silent OI tag source. Null (the default, and in tests) = not recorded; the live CLI sets it. */
   oiFetch: ((symbol: string, at: number) => Promise<OiTag>) | null = null;
+  /** Silent options-gamma tag (BTC/ETH), fetched after the alert is sent. */
+  gammaFetch: ((symbol: string) => Promise<GammaTag | null>) | null = null;
 
   constructor(
     private readonly cfg: FadeWatchConfig,
@@ -1386,6 +1391,7 @@ export class FadeWatcher {
         .catch(() => null);
       // Silent "OI falling" tag, same rules: after the alert, never shown.
       const oi = this.oiFetch === null ? undefined : await this.oiFetch(symbol, sig.barClose + 1).catch(() => null);
+      const gamma = this.gammaFetch === null ? undefined : await this.gammaFetch(symbol).catch(() => null);
       if (confirm !== null) console.log(`[fadewatch] ${symbol}: ${confirm.symbol} ${confirmPct === null ? "no data" : pct(confirmPct)} over the window (Rule 1.02, recorded only)`);
       this.journal?.append({
         ts: now,
@@ -1407,6 +1413,7 @@ export class FadeWatcher {
         mfi15: mfi15 === null ? null : Math.round(mfi15 * 10) / 10,
         mfi5: mfi5v,
         ...(oi === undefined ? {} : { oi }),
+        ...(gamma === undefined ? {} : { gamma }),
       });
       // Subscribers aren't told what the lead is: drop it from the "why".
       const leadPart = `${tag(this.cfg.lead)} ${signedPct(sig.leadPct)} and `;

@@ -46,6 +46,8 @@ import { AaveHealthMonitor, aaveConfigFrom } from "./watch/aaveHealthRun.js";
 import { FadeOutcomeLog, TelegramInbox, callKey, formatRecord, latestOutcomes, withAutoMissed, yourRecord } from "./watch/fadeReplies.js";
 import { SubscriberStore } from "./watch/subscribers.js";
 import { DeribitDailyNote, DeribitOiLogger, snapshotSummary } from "./feed/deribitOptions.js";
+import { GammaTagger, gammaGroup } from "./feed/deribitGamma.js";
+const gammaTagger = new GammaTagger();
 import { ImbalanceWatcher, imbalanceConfigFromEnv } from "./watch/imbalanceWatch.js";
 import { describeGap, describeStats, fmtPrice } from "./analysis/imbalance.js";
 import { analyzeBand, formatBand, DEFAULT_BAND_PARAMS, type BandParams } from "./analysis/band.js";
@@ -1045,6 +1047,26 @@ async function cmdFadeWatch(flags: Map<string, string>): Promise<void> {
       }
     }
     {
+      // Silent Deribit options-gamma tag (BTC/ETH): recorded on each alert, never shown in it.
+      const settled = calls.filter((c) => score.byCall[callKey(c)] !== undefined);
+      const won = (g: readonly typeof settled[number][]) => ({ n: g.length, w: g.filter((c) => score.byCall[callKey(c)]).length });
+      const line = (label: string, g: { n: number; w: number }) =>
+        `  ${label.padEnd(34)} n=${String(g.n).padStart(4)}  ${g.n > 0 ? `win ${p(g.w / g.n)} (95% floor ${p(wilsonLower(g.w, g.n))})` : "—"}`;
+      const long = won(settled.filter((c) => gammaGroup(c.gamma) === "long")), short = won(settled.filter((c) => gammaGroup(c.gamma) === "short"));
+      const withFlip = settled.filter((c) => c.gamma != null && c.gamma.flip !== null);
+      const above = won(withFlip.filter((c) => c.gamma!.price > c.gamma!.flip!)), below = won(withFlip.filter((c) => c.gamma!.price <= c.gamma!.flip!));
+      const none = settled.filter((c) => (c.symbol === "BTCUSDT" || c.symbol === "ETHUSDT") && c.gamma == null).length;
+      console.log(`\nOptions gamma (Deribit, dealer GEX estimate: calls +, puts −) — recorded on each BTC/ETH alert, never shown in it`);
+      console.log(line("dealers long gamma (net GEX > 0)", long) + "  · idea: dips get bought");
+      console.log(line("dealers short gamma (net GEX < 0)", short) + "  · idea: dips can run");
+      if (withFlip.length > 0) console.log(`  price above the gamma flip: n=${above.n}${above.n ? ` win ${p(above.w / above.n)}` : ""} · at or below it: n=${below.n}${below.n ? ` win ${p(below.w / below.n)}` : ""}`);
+      if (none > 0) console.log(`  ${none} settled BTC/ETH call(s) with no gamma reading (alerted before the tag, or no data)`);
+      const smaller = Math.min(long.n, short.n);
+      if (smaller < 50) console.log(`  Judge it at 50+ settled calls on each side (${smaller} on the smaller side so far); no history exists, so live calls are the only test.`);
+      else if (long.w / long.n > short.w / short.n && wilsonLower(long.w, long.n) > breakeven) console.log("  Holding up: long-gamma calls beat short-gamma ones with a floor above breakeven.");
+      else console.log("  Not proven: the gamma split doesn't separate winners from losers.");
+    }
+    {
       // Silent "OI falling" tag: recorded on each alert, never shown in it.
       const settled = calls.filter((c) => score.byCall[callKey(c)] !== undefined);
       const group = (k: "falling" | "not" | null, src: "okx" | "gate" | "either") => {
@@ -1152,6 +1174,7 @@ async function cmdFadeWatch(flags: Map<string, string>): Promise<void> {
   console.log(`[fadewatch] direct-message subscribers: ${subscribers === null ? "off (set SUBSCRIBER_KEY to turn on)" : subscribers.list().length}`);
   const watcher = new FadeWatcher(watchCfg, dispatcher, undefined, inbox, imbalance, subscribers);
   watcher.oiFetch = oiTag; // silent "OI falling" tag on each alert
+  if ((process.env.FADE_GAMMA ?? "on").toLowerCase() !== "off") watcher.gammaFetch = (s) => gammaTagger.tag(s); // silent options-gamma tag (BTC/ETH)
   // Hourly Deribit option-positioning snapshots for a later pin test. Logging only. DERIBIT_LOG=off stops it.
   if ((process.env.DERIBIT_LOG ?? "on").toLowerCase() !== "off" && flags.get("report") !== "true" && flags.get("review") !== "true") {
     const oi = new DeribitOiLogger(process.env.DERIBIT_LOG_PATH ?? "./data/deribit-oi.jsonl");
