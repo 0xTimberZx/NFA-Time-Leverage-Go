@@ -104,6 +104,8 @@ export interface FadeCall {
   mfi15?: number | null;
   /** Silent: 5m MFI at lengths 14/20/30/37/60, signal bar included (null = no data). */
   mfi5?: Record<string, number | null> | null;
+  /** Silent: share of the window's drop that came in the last bar (see dropShape; absent = older call). */
+  shape?: number | null;
   /** Silent: Deribit dealer gamma for BTC/ETH when the call fired (null = no data; absent = older call or other coin). */
   gamma?: GammaTag | null;
   /** Silent: OI change over the last closed hour, OKX and Gate (null = fetch failed; absent = older call). */
@@ -134,6 +136,24 @@ export const MSTR_CONFIRM: ConfirmCheck = { id: "mstr", symbol: "MSTRUSDT", join
  * close of the bar that closed at `barClose` over the close `windowBars` bars
  * earlier. Null if either bar is missing.
  */
+/**
+ * Silent drop-shape tag: the share of the coin's own move over the window that came in the
+ * last bar (e.g. 0.7 = 70% of the 30-min drop was in the last 5 min). Null if the coin didn't
+ * move the bet's opposite way over the window, or the bars are missing. Backtest: spikes
+ * (> 0.6) won 53.8%, stalled drops (< 0.2) 57.9%.
+ */
+export const SPIKE_SHARE = 0.6;
+export const STALLED_SHARE = 0.2;
+export function dropShape(candles: readonly Candle[], barClose: number, windowBars: number, barMs: number, bet: "UP" | "DOWN"): number | null {
+  const at = (t: number): number | undefined => candles.find((c) => c.closeTime === t)?.close;
+  const start = at(barClose - windowBars * barMs), prev = at(barClose - barMs), end = at(barClose);
+  if (start === undefined || prev === undefined || end === undefined) return null;
+  const sign = bet === "UP" ? 1 : -1; // an UP bet fades a drop
+  const total = sign * (start - end);
+  if (!(total > 0)) return null;
+  return Math.round(((sign * (prev - end)) / total) * 1000) / 1000;
+}
+
 export function confirmMove(candles: readonly Candle[] | null, barClose: number, windowBars: number, barMs: number): number | null {
   if (candles === null) return null;
   const end = candles.find((c) => c.closeTime === barClose);
@@ -1412,6 +1432,7 @@ export class FadeWatcher {
         cluster,
         mfi15: mfi15 === null ? null : Math.round(mfi15 * 10) / 10,
         mfi5: mfi5v,
+        shape: dropShape(candles, sig.barClose, this.cfg.params.windowBars, this.barMs, sig.bet),
         ...(oi === undefined ? {} : { oi }),
         ...(gamma === undefined ? {} : { gamma }),
       });
