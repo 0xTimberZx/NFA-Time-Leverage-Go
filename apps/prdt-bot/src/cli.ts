@@ -1047,6 +1047,27 @@ async function cmdFadeWatch(flags: Map<string, string>): Promise<void> {
       }
     }
     {
+      // Silent settle-time split: which minute of the hour the 30-min bet settles on. Read from each
+      // call's own bar time, so it covers every past call. Backtest: settling on :00 won 53.0%, on :30 62.2%.
+      const settled = calls.filter((c) => score.byCall[callKey(c)] !== undefined);
+      const settleMin = (c: FadeCall): number => new Date(c.barClose + 1 + c.holdMin * 60_000).getUTCMinutes();
+      const groups: [string, (m: number) => boolean, string][] = [
+        ["settles on the hour (:00)", (m) => m === 0, "53.0%"],
+        ["settles on the half hour (:30)", (m) => m === 30, "62.2%"],
+        ["settles :55 or :05 (near the hour)", (m) => m === 55 || m === 5, "55.1%"],
+        ["settles :25 or :35 (near the half)", (m) => m === 25 || m === 35, "55.4%"],
+        ["settles elsewhere", (m) => ![0, 30, 55, 5, 25, 35].includes(m), "57.2%"],
+      ];
+      console.log("\nSettle time (minute of the hour the bet settles) — split only, never shown in the alert");
+      for (const [label, f, bt] of groups) {
+        const g = settled.filter((c) => f(settleMin(c)));
+        const w = g.filter((c) => score.byCall[callKey(c)]).length;
+        console.log(`  ${label.padEnd(36)} n=${String(g.length).padStart(4)}  ${g.length ? `win ${p(w / g.length)} (95% floor ${p(wilsonLower(w, g.length))})` : "—"}  · backtest ${bt}`);
+      }
+      const onHour = settled.filter((c) => settleMin(c) === 0).length;
+      console.log(`  Judge it at 100 settled on-the-hour calls (${onHour} so far); the backtest lean (p≈0.12 across all slots) is not proven.`);
+    }
+    {
       // Silent drop-shape tag: was the 30-min drop a last-5-min spike or had it stalled?
       const settled = calls.filter((c) => score.byCall[callKey(c)] !== undefined);
       const won = (g: readonly typeof settled[number][]) => ({ n: g.length, w: g.filter((c) => score.byCall[callKey(c)]).length });
